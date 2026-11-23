@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eight Puzzles That Helped Me Understand Geometric Deep Learning | Anh-Duy Pham</title>
+    <meta name="description" content="The story of the Math for GDL series: eight puzzles, from a 2,568-digit count of equivalent weight settings to two graphs no GNN can tell apart, and the mathematics of geometric deep learning that solves each one.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, overview of Parts 1 to 8. Plan and conventions: see the
+    comment at the top of math-gdl-01-sets-maps.html. Numbers quoted here come
+    from each part's own post and notebook; update both if a part changes.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Eight Puzzles That Helped Me Understand Geometric Deep Learning</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Series overview</span>
+                <time datetime="2026-11-23">November 23, 2026</time>
+                <span>Reading time: 24 min</span>
+            </div>
+            <p class="article-deck">
+                I read one 78-page review on the mathematics of geometric deep learning slowly, checking each
+                claim I could in code. Every chapter left me with a puzzle: a number that surprised me. This is
+                the story of those eight puzzles and what I learned from them.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                Train the same neural network twice from two random starts and compare the weights. They
+                look nothing alike. Yet part of that difference is not real. Take a hidden layer with 1,000
+                units and shuffle them, each unit carrying its weights along. There are \( 1000! \) ways to
+                do it, a number with 2,568 digits, and every one computes exactly the same function.
+            </p>
+            <p>
+                That number is where this story starts. Over eight posts I worked through
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, a review of the mathematics
+                behind geometric deep learning: the idea of building networks around the symmetries and the
+                shape of their data. I am a learner, not an expert. My one rule was to check every claim in
+                code before writing it down. Each chapter ended up with a number that surprised me, and each
+                one led to the next.
+            </p>
+
+            <div class="guess">
+                <p class="guess-title">Before you read on: eight guesses</p>
+                <p>
+                    I liked these most when I guessed first and got it wrong. Try a guess for each one
+                    before reading on.
+                </p>
+                <ol>
+                    <li>A hidden layer has 1,000 units. In how many ways can you reorder them without changing
+                        what the network computes? <a href="#symmetry">Act one</a></li>
+                    <li>A dense layer from a 224 × 224 image to another image has about 2.5 billion weights.
+                        How many does a convolution with a 3 × 3 filter need for the same job?
+                        <a href="#symmetry">Act one</a></li>
+                    <li>Under plain pixel distance, which is farthest from a letter F: an E, an L, a blank
+                        image, or the same F moved three pixels to the right? <a href="#measuring">Act two</a></li>
+                    <li>Gradient descent fits a two-input model in 7 steps. You record one input in
+                        centimetres instead of metres. Roughly how many steps now? <a href="#measuring">Act two</a></li>
+                    <li>A letter is rotated through a full turn. One angle describes every rotation. Can a
+                        continuous encoder give each rotation its own single number? <a href="#shape">Act three</a></li>
+                    <li>Mark every place on Earth where the wind is calm. Count +1 where the wind swirls or
+                        spreads around it and −1 at a saddle. What is the total? <a href="#shape">Act three</a></li>
+                    <li>A signal is blurred, then noise of one ten-thousandth per sample is added. How far off
+                        is the exact inverse of the blur? <a href="#waves">Act four</a></li>
+                    <li>A hexagon, or two separate triangles. Can a message-passing graph network with no node
+                        features tell them apart? <a href="#waves">Act four</a></li>
+                </ol>
+            </div>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#symmetry">Act one: the shapes we ignore</a></li>
+                    <li><a href="#measuring">Act two: what we choose to measure</a></li>
+                    <li><a href="#shape">Act three: shape without distance</a></li>
+                    <li><a href="#waves">Act four: the waves underneath</a></li>
+                    <li><a href="#thread">The thread</a></li>
+                    <li><a href="#believed">What I believe now</a></li>
+                    <li><a href="#carrying">Questions I am still carrying</a></li>
+                    <li><a href="#slips">Places where I got stuck on the review</a></li>
+                    <li><a href="#how">How I checked, and where I went wrong</a></li>
+                    <li><a href="#read">Reading the series</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="symmetry">Act one: the shapes we ignore</h2>
+            <p>
+                The \( 1000! \) shuffles are a symmetry: a change that leaves what you care about, here the
+                function, untouched. <a href="math-gdl-01-sets-maps.html">Part 1</a> needs only sets and maps to
+                say this precisely. Many weight settings map to one function, so the map from weights to
+                functions is not one-to-one. If so many models are secretly the same, why search over all of
+                them? Why not keep only the ones that respect the symmetries of the problem? As I see it, that
+                question is where geometric deep learning begins.
+            </p>
+            <p>
+                <a href="math-gdl-02-groups.html">Part 2</a> shows what the idea buys. A dense layer that maps a
+                224 × 224 image to another image has about 2.5 billion weights: 50,176 inputs times 50,176
+                outputs. A convolution with a 3 × 3 filter does the same job with 9. This is not a trick or an
+                approximation. Ask a linear layer for one thing, that shifting the input shifts the output,
+                and convolutions are all that is left. One symmetry, written in the language of groups, shrinks
+                the layer by a factor of hundreds of millions.
+            </p>
+
+            <h2 id="measuring">Act two: what we choose to measure</h2>
+            <p>
+                Symmetry tells a model which changes to ignore. It says nothing about how far apart two inputs
+                are, and <a href="math-gdl-03-spaces.html">Part 3</a> shows that this is a choice too. Take a
+                letter F on a 32 × 32 grid and measure how far other images are from it, pixel by pixel. An E
+                is close. So are a P, an L and even a blank image. The farthest of all is the same F moved three
+                pixels to the right (Fig. 1). Pixel distance has no idea which pixels are neighbours. Norms,
+                metrics and inner products each give a different answer to what <em>close</em> means, and that
+                answer shapes what a model can see.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-03-pixel-distance.png" alt="Six 32 by 32 images: the letter F, then E at distance 4.98, P at 5.29, L at 6.12, a blank image at 7.55, and the same F moved three pixels to the right at distance 8.32, the largest." width="1950" height="510" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 1.</strong> From <a href="math-gdl-03-spaces.html">Part 3</a>. Pixel distances from the letter F in my notebook: E 4.98, P 5.29, L 6.12, a blank image 7.55, and the same F moved three pixels 8.32.</figcaption>
+            </figure>
+            <p>
+                The choice can also hide where I would never have looked. In
+                <a href="math-gdl-04-calculus.html">Part 4</a>, gradient descent fits a linear model with two
+                inputs. With both inputs in metres, it took 7 steps in my notebook. With one input in
+                centimetres, it took 57,001 (Fig. 2). Same data, same model, same best fit. What changed is the
+                gradient. A gradient is not just a list of derivatives. It is the vector that an inner product
+                assigns to a derivative, and switching units quietly switches the inner product. I now read
+                feature standardisation, adaptive optimisers and the natural gradient as ways of repairing that
+                hidden choice.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-04-units.png" alt="Two panels. Left: round loss contours around the minimum at weight 1 = 2, weight 2 = -1. The metres path (blue) goes from the start straight to the minimum. The centimetres path (red) bounces between two dashed lines that form a shaded wedge narrowing towards the minimum, reaching step 1,000 a fifth of the way and step 10,000 close to the end. Right: loss above its minimum against step on log-log axes; metres reach the minimum in 7 steps, decimetres in 571, centimetres in 57,001, and centimetres with rescaled coordinates (dashed) in 5." width="1800" height="780" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 2.</strong> From <a href="math-gdl-04-calculus.html">Part 4</a>. Steps to the minimum in my notebook: 7 in metres, 571 in decimetres, 57,001 in centimetres, and 5 once the centimetre coordinates are rescaled. The left panel shows the long bounce inside a narrowing wedge.</figcaption>
+            </figure>
+
+            <h2 id="shape">Act three: shape without distance</h2>
+            <p>
+                Then the review threw distance away. In <a href="math-gdl-05-topology.html">Part 5</a> the
+                letter F comes back, rotated through a full turn. One number, the angle, describes every
+                rotation. So try to encode each image as a single number with a continuous encoder. It always
+                fails: some two opposite rotations get the same number. A three-line proof says so, and in my
+                notebook 200 random encoders all failed (Fig. 3). Distance plays no part in the explanation.
+                The images form a loop, and a loop cannot be laid along a line without gluing two of its points
+                together. That is topology, and here it says the code needs two numbers, not one.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-05-loop.png" alt="Two panels. Left: the 720 rotated images, encoded by two numbers, form a circle; thumbnails show the F at 0, 90, 180 and 270 degrees at four points of the circle. Right: the first of those numbers alone, plotted against the rotation angle, is a cosine-like curve; a dashed horizontal line at 0 crosses it at 90 and 270 degrees, with thumbnails of the two different rotated Fs that share the code." width="1800" height="780" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> From <a href="math-gdl-05-topology.html">Part 5</a>. Left: with two numbers, the 720 rotations close up into a circle. Right: with only the first number, the rotations at 90° and 270° get the same code.</figcaption>
+            </figure>
+            <p>
+                <a href="math-gdl-06-manifolds.html">Part 6</a> brings distance back, on curved spaces. Its
+                puzzle is the weather. At every moment, somewhere on Earth, the wind is calm. Count the calm
+                points, +1 where the wind swirls or spreads around one and −1 at a saddle. The total is always
+                2, the sphere's Euler characteristic from Part 5 (Fig. 4). That is the Poincaré–Hopf theorem,
+                and it has a cost for deep learning. A filter on a sphere needs a consistent <em>up</em> at every
+                point, and the sphere does not allow one. As I understand it, this is one reason
+                gauge-equivariant networks exist.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-06-wind.png" alt="Two views of a globe covered in small wind arrows. Six calm points are marked: four green ones labelled plus one, where the wind swirls or spreads around the point, and two red ones labelled minus one, where it forms a saddle." width="1650" height="810" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 4.</strong> From <a href="math-gdl-06-manifolds.html">Part 6</a>. One wind field on a globe has six calm points: four count +1 and two count −1, so the total is 2.</figcaption>
+            </figure>
+
+            <h2 id="waves">Act four: the waves underneath</h2>
+            <p>
+                <a href="math-gdl-07-spectral.html">Part 7</a> starts with a blur. Let heat spread over a signal
+                for a moment, then try to undo it. Nothing seems lost: each frequency is shrunk, never erased,
+                so dividing by the same factors should give the original back. In my notebook, noise of one
+                ten-thousandth per sample was enough to make the exact inverse wrong by \( 9 \times 10^8 \)
+                times the size of the signal. Keeping only the frequencies up to 58 brought the error down to
+                5.7% (Fig. 5). The reason is that in infinite dimensions an operator like this blur never has a
+                bounded inverse. Cutting off the spectrum is the standard remedy, and Fourier Neural Operators
+                make a similar cut inside each layer.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-07-unblur.png" alt="Left: a signal on a circle made of a step plus a cosine, its blurred and noisy version, and the inverse with frequencies up to 58, which follows the original closely; a note says the exact inverse is off by a factor of 9 times 10 to the 8. Right: sizes of Fourier coefficients on a log scale; the exact inverse's coefficients track the original up to about frequency 58 and then climb to 10 to the 8." width="1950" height="720" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 5.</strong> From <a href="math-gdl-07-spectral.html">Part 7</a>. Left: keeping frequencies up to 58 recovers the signal closely. Right: past that point, the exact inverse amplifies the noise until its coefficients reach about \( 10^8 \).</figcaption>
+            </figure>
+            <p>
+                <a href="math-gdl-08-graphs.html">Part 8</a> ends on graphs, where most of the earlier parts
+                meet. Draw a hexagon and, beside it, two separate triangles. Both have six nodes, six edges and
+                two neighbours per node. Give them, with no node features, to the most common kind of graph
+                neural network, one that passes messages along edges. However you train it and however deep you
+                make it, it gives both graphs the same answer, and 200 random networks in my notebook agreed.
+                Such a network sees only what a simple colouring procedure, the Weisfeiler–Lehman test, sees,
+                and that test is blind here. The graph Laplacian is not (Fig. 6). Its eigenvalue 0 appears once
+                for the hexagon and twice for the triangles, because it counts the connected pieces. That one
+                matrix brought back the Laplacian of Part 4, the counting of Part 5 and the spectral theorem of
+                Part 7.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-08-wl.png" alt="Left: a hexagon and two separate triangles, every node coloured the same blue. Right: their Laplacian eigenvalues on a line; the hexagon has 0, 1 twice, 3 twice and 4; the two triangles have 0 twice and 3 four times." width="1950" height="630" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 6.</strong> From <a href="math-gdl-08-graphs.html">Part 8</a>. Message passing sees the same thing in both graphs. Their Laplacian eigenvalues differ: 0 appears once for the hexagon and twice for the two triangles.</figcaption>
+            </figure>
+
+            <h2 id="thread">The thread</h2>
+            <p>
+                Looking back, the eight puzzles feel like one puzzle told eight ways. Each time, a model behaves
+                strangely because of a choice nobody noticed making: which weight settings count as different,
+                which changes to an image matter, which distance to use, which inner product turns a derivative
+                into a direction, what shape the data has, which way is <em>up</em>, which frequencies to trust,
+                and what a graph network can see. My current picture of geometric deep learning is the habit of
+                making those choices on purpose. I expect that picture to change as I learn more.
+            </p>
+
+            <h2 id="believed">What I believe now</h2>
+            <p>
+                The series quietly replaced a few beliefs I did not know I held. The right-hand column is where
+                I stand now, not the last word.
+            </p>
+            <div class="table-scroll"><table class="beliefs">
+                <thead><tr><th>I used to think</th><th>Now I think</th><th>Part</th></tr></thead>
+                <tbody>
+                    <tr><td>Two networks with different weights are different networks.</td><td>Many weight settings give exactly the same function. The symmetry lives in the map from weights to functions.</td><td><a href="math-gdl-01-sets-maps.html">1</a></td></tr>
+                    <tr><td>Convolution is a design choice that happened to work well on images.</td><td>Ask a linear layer only to respect shifts, and convolution is the only option left.</td><td><a href="math-gdl-02-groups.html">2</a></td></tr>
+                    <tr><td>Pixel distance roughly measures how different two images look.</td><td>It ignores which pixels are neighbours, so a small shift can count as a large change.</td><td><a href="math-gdl-03-spaces.html">3</a></td></tr>
+                    <tr><td>The gradient is just the list of partial derivatives.</td><td>That list becomes a direction only through an inner product, and the usual one depends on the units.</td><td><a href="math-gdl-04-calculus.html">4</a></td></tr>
+                    <tr><td>If one quantity describes the data, one number should be enough to encode it.</td><td>Data that forms a loop needs two continuous numbers, even when a single angle describes it.</td><td><a href="math-gdl-05-topology.html">5</a></td></tr>
+                    <tr><td>On any surface you can choose a direction at every point, smoothly.</td><td>On a sphere, every smooth field of arrows along the surface has to vanish somewhere, so there is no consistent <em>up</em>.</td><td><a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>If an operation erases nothing, it can be undone.</td><td>With a little noise, the exact inverse can be useless. How fast the small singular values shrink decides how much can be recovered.</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>A deep enough graph network can tell any two graphs apart.</td><td>Without extra features, message passing tells apart at most what the Weisfeiler–Lehman test does, at any depth.</td><td><a href="math-gdl-08-graphs.html">8</a></td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="carrying">Questions I am still carrying</h2>
+            <p>
+                Each part ends with questions it raised and left open. These are the ones I keep returning to.
+                If you know an answer, or a good place to read about one, please tell me.
+            </p>
+            <ul>
+                <li><strong>Part 1.</strong> Standard image networks can fit randomly assigned labels, yet they
+                    generalise on real ones. So is the architecture really the hypothesis class, or do training
+                    and initialisation search a much smaller one?</li>
+                <li><strong>Part 2.</strong> Real images have borders and real CNNs subsample, so their shift
+                    symmetry is only approximate. When is approximate good enough?</li>
+                <li><strong>Part 3.</strong> Handwriting bends and stretches a little, and small deformations do
+                    not form a group. How do you build a distance that stays stable under them?</li>
+                <li><strong>Part 4.</strong> The analysis of gradient descent in the post is for quadratics. Why
+                    does it work so often on real losses, with their many minima and saddle points?</li>
+                <li><strong>Part 5.</strong> For a loop of data the right latent shape is a circle. For real
+                    images, where the shape is unknown and noisy, is there a principled choice?</li>
+                <li><strong>Part 6.</strong> The sphere was given. Can charts, tangent spaces and geodesics be
+                    estimated from samples of an unknown manifold?</li>
+                <li><strong>Part 7.</strong> The best cutoff was found by comparing with the original, which is
+                    normally unknown. How do regularisation methods choose it from the data alone?</li>
+                <li><strong>Part 8.</strong> Higher-order networks see more than the Weisfeiler–Lehman test, at a
+                    steep cost. Which tasks need that, and where should the graph come from in the first
+                    place?</li>
+            </ul>
+
+            <h2 id="slips">Places where I got stuck on the review</h2>
+            <p>
+                Checking claims in code has a side effect: sometimes the code and the text disagree. The review
+                is generous and readable, and I learned a lot from it. Still, in about thirty places what I
+                computed or derived did not match what I read. Some of these may be my own misunderstanding, or
+                a convention I did not recognise. Each part flags its cases as possible slips, with my
+                reasoning, so you can judge for yourself. Three taught me the most:
+            </p>
+            <ul>
+                <li><strong>Is a circle the same as a point?</strong> The review says a circle and a
+                    point are homotopy equivalent, because the circle can be shrunk to a point. As far as I
+                    can tell, the shrinking only works inside the plane, by sliding across the disk the
+                    circle bounds. The textbooks I checked give the circle Euler characteristic 0 and the
+                    point 1, which would mean they are not equivalent.</li>
+                <li><strong>Is small the same as zero?</strong> The review says the singular values of a
+                    compact operator eventually become zero, so its rank is finite. My understanding is that
+                    heat flow is compact, yet its singular values shrink towards zero without ever reaching
+                    it. If that is right, the gap between the two is exactly the blur that cannot be
+                    undone.</li>
+                <li><strong>Can a test prove two graphs are the same?</strong> The review describes the
+                    Weisfeiler–Lehman test as a way to determine whether two graphs are isomorphic. From the
+                    papers I read, it can show that two graphs differ but cannot show that they are the same,
+                    and the hexagon and the two triangles are the usual example.</li>
+            </ul>
+            <details class="aside">
+                <summary>All 30 places I flagged, by section of the review</summary>
+                <div class="table-scroll"><table class="errata">
+                <thead><tr><th>Review</th><th>What I read</th><th>What I believe instead</th><th>Part</th></tr></thead>
+                <tbody>
+                    <tr><td>§1.2</td><td>the rotations of 3D space form an abelian group</td><td>they do not commute: two 90° turns about different axes give different results in different orders</td><td><a href="math-gdl-02-groups.html">2</a></td></tr>
+                    <tr><td>§1.2</td><td>\( C_4 \) and \( C_2 \) are not isomorphic, argued from one non-injective map</td><td>true, but one map proves nothing; no bijection exists, since the groups have 4 and 2 elements</td><td><a href="math-gdl-02-groups.html">2</a></td></tr>
+                    <tr><td>§1.2</td><td>its group convolution formula is equivariant for every group</td><td>as written, only for abelian groups; it fails on \( S_3 \)</td><td><a href="math-gdl-02-groups.html">2</a></td></tr>
+                    <tr><td>§2.1</td><td>\( L_p \) is a norm</td><td>only for \( p \ge 1 \); for \( p = 1/2 \) the triangle inequality fails</td><td><a href="math-gdl-03-spaces.html">3</a></td></tr>
+                    <tr><td>§2.1</td><td>weight decay penalises the norm of the weights</td><td>it penalises the squared norm</td><td><a href="math-gdl-03-spaces.html">3</a></td></tr>
+                    <tr><td>§2.2</td><td>the Hausdorff distance is a metric on closed sets</td><td>on closed and bounded sets; unbounded sets can be infinitely far apart</td><td><a href="math-gdl-03-spaces.html">3</a></td></tr>
+                    <tr><td>§2.3</td><td>an inner product needs positive semi-definiteness</td><td>the rule it states, zero only at zero, is positive definiteness</td><td><a href="math-gdl-03-spaces.html">3</a></td></tr>
+                    <tr><td>§2.3</td><td>for non-orthogonal vectors, the sum of squared norms is at most the squared norm of the sum</td><td>it can go either way, depending on the signs of the cross terms</td><td><a href="math-gdl-03-spaces.html">3</a></td></tr>
+                    <tr><td>§3.3</td><td>the gradient is a linear functional</td><td>the derivative is the functional; the gradient is the vector an inner product assigns to it</td><td><a href="math-gdl-04-calculus.html">4</a></td></tr>
+                    <tr><td>§3.3</td><td>writes the directional derivative \( \partial_d f \) as \( f_{x_i} \)</td><td>the two agree only along the coordinate axes</td><td><a href="math-gdl-04-calculus.html">4</a></td></tr>
+                    <tr><td>§3.5</td><td>divergence of \( F : \mathbb{R}^n \to \mathbb{R}^m \)</td><td>the defining sum needs \( m = n \)</td><td><a href="math-gdl-04-calculus.html">4</a></td></tr>
+                    <tr><td>§3.5</td><td>an integration-by-parts step with no derivative in its middle term</td><td>as written it is false; take \( f = F = 1 \)</td><td><a href="math-gdl-04-calculus.html">4</a></td></tr>
+                    <tr><td>§3.6</td><td>\( \langle f, \Delta f \rangle = \langle \nabla f, \nabla f \rangle \)</td><td>\( \langle f, \Delta f \rangle = -\|\nabla f\|^2 \) when \( f \) vanishes on the boundary</td><td><a href="math-gdl-04-calculus.html">4</a></td></tr>
+                    <tr><td>§4.2</td><td>a circle and a point are homotopy equivalent</td><td>a disk is; a circle has Euler characteristic 0, a point 1</td><td><a href="math-gdl-05-topology.html">5</a></td></tr>
+                    <tr><td>§4.2</td><td>the Euler characteristic need not survive homotopy equivalence; a sphere and a point are equivalent</td><td>it is a homotopy invariant, and its values 2 and 1 show a sphere is not equivalent to a point</td><td><a href="math-gdl-05-topology.html">5</a></td></tr>
+                    <tr><td>§4.2</td><td>cube and sphere are homeomorphic because both are simply connected</td><td>that alone is not enough (a disk is simply connected too); radial projection is the reason</td><td><a href="math-gdl-05-topology.html">5</a></td></tr>
+                    <tr><td>§4.4</td><td>grayscale images live in \( \mathbb{R}^{256 \times h \times w} \)</td><td>raw pixels live in \( \mathbb{R}^{h \times w} \); the 256 belongs to a one-hot encoding</td><td><a href="math-gdl-05-topology.html">5</a></td></tr>
+                    <tr><td>§4.3</td><td>a manifold is a space locally homeomorphic to \( \mathbb{R}^n \)</td><td>the standard definition also asks for Hausdorff and second countable, ruling out the line with two origins</td><td><a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>§4.3</td><td>smooth if, for every pair of points, some charts have a smooth transition</td><td>every overlapping pair of charts in the atlas must; the charts \( x \) and \( x^3 \) show why</td><td><a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>§4.3</td><td>a gauge-equivariant convolution with the filter defined on the tangent space</td><td>written that way no gauge appears; the filter lives on \( \mathbb{R}^n \) and the gauge lays it down</td><td><a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>§4.3</td><td>\( \sqrt{d_\mathcal{M}^2 + d_\mathcal{N}^2} \) generally differs from the product's geodesic distance</td><td>for the product metric it equals it (Minkowski's inequality)</td><td><a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>§5.2</td><td>\( 1, \sin(10\pi x), \cos(\pi x) \) as an orthonormal basis on \( [0, 1] \)</td><td>they are not orthonormal; inner products give \( [2, 8.436, 0.593] \), not \( [2, 17, -1] \)</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>§6.1</td><td>illustrates the compact spectral theorem with the Laplacian</td><td>the Laplacian is unbounded, not compact; heat flow, its exponential, fits</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>§6.1</td><td>a self-adjointness calculation ending with \( \int f' g = \int f g' \)</td><td>one integration by parts gives a minus sign; the Laplacian needs two</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>§6.1</td><td>singular values tending to 0 become zero, so compact operators have finite rank</td><td>heat flow is compact with all singular values positive: infinite rank</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>§6.2</td><td>a Fourier series over \( n \ge 1 \)</td><td>it must run over all integers, or constants are lost</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>§6.2</td><td>the heat equation on a circle under Dirichlet conditions, with sign slips in the separation</td><td>a circle has no boundary; the final formula is right regardless</td><td><a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>§7.1</td><td>a k-nearest-neighbour graph is k-regular</td><td>degrees vary once edges are undirected (4 to 8 in Part 8's example), and the graph can be disconnected</td><td><a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>§7.2</td><td>the WL test determines whether two graphs are isomorphic</td><td>it only proves that graphs differ; it cannot tell a hexagon from two triangles</td><td><a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>§7.3</td><td>Laplacian positional encodings are isomorphism-invariant</td><td>eigenvectors are defined only up to sign, and up to rotation for repeated eigenvalues</td><td><a href="math-gdl-08-graphs.html">8</a></td></tr>
+                </tbody>
+            </table></div>
+                <p>
+                    These are my readings, checked as carefully as I could but not by an expert. If you think
+                    one of them is wrong, I would genuinely like to hear it.
+                </p>
+            </details>
+
+            <h2 id="how">How I checked, and where I went wrong</h2>
+            <p>
+                Every number in a post is an assertion in a script, and the companion notebook is generated
+                from that script, so the text and the code cannot drift apart. The key figure in each part runs
+                in the page and reproduces the notebook. Every citation was checked before it went in, and every
+                part had an independent review before it went up.
+            </p>
+            <p>
+                Those reviews caught mistakes of mine in every part: a wrong number, a missing hypothesis, a
+                sentence that claimed more than its evidence. My own checks caught others, and a few taught me
+                something about the mathematics too.
+            </p>
+            <ul>
+                <li><strong>The calm points that went missing.</strong> My first search for calm points in
+                    Part 6 added up to something other than 2. The theorem was fine. Two calm points sat close
+                    together, and my search slipped past them. Starting from the slowest winds fixed it.</li>
+                <li><strong>Two computers, two answers.</strong> In Part 5, my laptop and the in-browser
+                    playground chose different <em>first principal components</em> for the same images. Two
+                    eigenvalues were exactly tied, so any direction in their plane was a valid answer. I now fix
+                    the orientation by hand, and the post explains why.</li>
+                <li><strong>Numbers that moved by themselves.</strong> Also in Part 5, editing one
+                    experiment changed the numbers quoted for another, because both drew from the same random
+                    number generator. The independent review caught it. Now every experiment gets its own
+                    generator.</li>
+                <li><strong>A figure that told a false story.</strong> My first interactive figure for the
+                    units puzzle in Part 4 joined sampled steps of gradient descent with straight lines. It
+                    drew zigzags the algorithm never made, and the path ran off the plot. The rebuilt figure
+                    joins only consecutive steps and keeps everything inside its axes.</li>
+            </ul>
+            <p>
+                So far, every time a theorem and my code disagreed, the code was wrong. That is the best
+                argument I know for checking in code, and the reason I expect a few mistakes are still left.
+            </p>
+
+            <h2 id="read">Reading the series</h2>
+            <p>
+                I wrote the series for readers roughly where I started: at home with some linear algebra and
+                Python, curious about why geometric deep learning works, and less sure of the mathematics
+                underneath. No part assumes a course in topology, differential geometry or functional analysis,
+                and short notes in italics mark background you can skip.
+            </p>
+            <p>
+                Each part follows one or a few sections of the review, in order. It opens with its puzzle,
+                builds the definitions it needs, proves the key results in short folded proofs, and ends with a
+                summary table and open questions. Paragraphs marked <em>Why ML cares</em> connect the
+                mathematics to published work. Here is what else each part covers beyond its puzzle.
+            </p>
+            <ol class="part-list">
+                <li>
+                    <p class="part-head"><a href="math-gdl-01-sets-maps.html">Part 1. Sets, Maps, and the Hypothesis Class</a> <span class="part-meta">§1.1 · 20 min</span></p>
+                    <p>Sets, maps, composition and Cartesian products, used to say what a hypothesis class is and why its size matters. An interactive figure shows bias and variance changing as a model grows. <em>Links:</em> universal approximation, Deep Sets and PointNet, invertible flows, Git Re-Basin.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-02-groups.html">Part 2. Groups, Symmetry, and Equivariance</a> <span class="part-meta">§1.2 · 18 min</span></p>
+                    <p>Groups, homomorphisms, actions and orbits; invariance and equivariance; a proof that convolutions are exactly the shift-equivariant linear maps; a preview of fields. The interactive figure lets you edit a kernel and see when rotation symmetry holds. <em>Links:</em> group-equivariant CNNs, E(n)-equivariant graph networks.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-03-spaces.html">Part 3. Length, Distance, and Angle</a> <span class="part-meta">§1.3, §2 · 23 min</span></p>
+                    <p>Vectors without arrows, a short detour through tensors and Einstein summation, then norms, metrics and inner products one at a time, with distances between point sets such as Hausdorff and Chamfer. It ends in high dimensions, where random directions are nearly perpendicular. <em>Links:</em> the \( 1/\sqrt{d} \) scaling in attention, contrastive learning, image-similarity measures, weight decay.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-04-calculus.html">Part 4. Slope, Flow, and Smoothness</a> <span class="part-meta">§3 · 20 min</span></p>
+                    <p>Lipschitz continuity, derivatives and the gradient, steepest descent under different norms, finite differences, the chain rule, the divergence theorem, the Laplacian and heat flow, and how fast gradient descent runs on a quadratic. <em>Links:</em> sign-based optimisers, backpropagation, the natural gradient, oversmoothing in graph networks.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-05-topology.html">Part 5. Shape Without Distance</a> <span class="part-meta">§4.1, §4.2, §4.4 · 20 min</span></p>
+                    <p>Open sets and topologies, continuity without epsilons, homeomorphism, homotopy and the Euler characteristic, the manifold hypothesis, and how many numbers data really needs compared with what principal components suggest. <em>Links:</em> persistent homology, latent spaces shaped like circles and spheres.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-06-manifolds.html">Part 6. Flat Maps of Curved Worlds</a> <span class="part-meta">§4.3 · 22 min</span></p>
+                    <p>Charts and atlases, smooth manifolds, tangent spaces and vector fields, Riemannian metrics and geodesics, exponential and logarithmic maps with averaging on a sphere, gauges, and products of manifolds. <em>Links:</em> hyperbolic embeddings and layers, gauge-equivariant networks on spheres and meshes, latent spaces built from products of curved spaces.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-07-spectral.html">Part 7. The Blur You Cannot Undo</a> <span class="part-meta">§5, §6 · 22 min</span></p>
+                    <p>Completeness and why \( L^2 \) contains functions with jumps, orthonormal bases, bounded operators and the Riesz representation theorem (Part 4's gradient in general form), the spectral theorem, Fourier waves turning convolution into multiplication, singular values, and the heat equation. <em>Links:</em> spectral graph networks, regularisation of inverse problems, Fourier Neural Operators.</p>
+                </li>
+                <li>
+                    <p class="part-head"><a href="math-gdl-08-graphs.html">Part 8. Graphs a GNN Cannot Tell Apart</a> <span class="part-meta">§7 · 22 min</span></p>
+                    <p>Adjacency matrices and shortest paths, nearest-neighbour graphs from point clouds, permutation equivariance, isomorphism and the Weisfeiler–Lehman test, the graph Laplacian and its normalised form, graph Fourier analysis, oversmoothing, Laplacian positional encodings and the general message-passing layer. It ends with a table that maps the whole series onto geometric deep learning.</p>
+                </li>
+            </ol>
+            <p>
+                The parts build on each other, but not in a single line. After Part 4 the series splits into a
+                geometric branch and a spectral branch (Fig. 7). All eight together take about two and
+                three-quarter hours.
+            </p>
+            <figure>
+                <div class="figure-scroll" tabindex="0" role="region" aria-label="Dependency diagram of the eight parts">
+                    <svg class="series-map" viewBox="0 0 728 262" role="img" aria-labelledby="series-map-title">
+                        <title id="series-map-title">Parts 1, 2, 3 and 4 in a row, each leading to the next. From Part 4 two branches: up to Part 5 then Part 6, the geometric branch; down to Part 7 then Part 8, the spectral branch.</title>
+                        <defs>
+                            <marker id="series-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                                <path d="M0,0 L10,5 L0,10 z" class="series-arrowhead"></path>
+                            </marker>
+                        </defs>
+                        <g class="series-edges">
+                            <line x1="88" y1="130" x2="116" y2="130" marker-end="url(#series-arrow)"></line>
+                            <line x1="202" y1="130" x2="230" y2="130" marker-end="url(#series-arrow)"></line>
+                            <line x1="316" y1="130" x2="344" y2="130" marker-end="url(#series-arrow)"></line>
+                            <line x1="430" y1="120" x2="492" y2="66" marker-end="url(#series-arrow)"></line>
+                            <line x1="430" y1="140" x2="492" y2="194" marker-end="url(#series-arrow)"></line>
+                            <line x1="578" y1="54" x2="638" y2="54" marker-end="url(#series-arrow)"></line>
+                            <line x1="578" y1="206" x2="638" y2="206" marker-end="url(#series-arrow)"></line>
+                        </g>
+                        <g class="series-nodes">
+                            <a href="math-gdl-01-sets-maps.html"><rect x="4" y="106" width="84" height="48" rx="6"></rect><text x="46" y="126">Part 1</text><text x="46" y="143" class="series-sub">sets, maps</text></a>
+                            <a href="math-gdl-02-groups.html"><rect x="118" y="106" width="84" height="48" rx="6"></rect><text x="160" y="126">Part 2</text><text x="160" y="143" class="series-sub">symmetry</text></a>
+                            <a href="math-gdl-03-spaces.html"><rect x="232" y="106" width="84" height="48" rx="6"></rect><text x="274" y="126">Part 3</text><text x="274" y="143" class="series-sub">distance</text></a>
+                            <a href="math-gdl-04-calculus.html"><rect x="346" y="106" width="84" height="48" rx="6"></rect><text x="388" y="126">Part 4</text><text x="388" y="143" class="series-sub">calculus</text></a>
+                            <a href="math-gdl-05-topology.html"><rect x="494" y="30" width="84" height="48" rx="6" class="is-geo"></rect><text x="536" y="50">Part 5</text><text x="536" y="67" class="series-sub">topology</text></a>
+                            <a href="math-gdl-06-manifolds.html"><rect x="640" y="30" width="84" height="48" rx="6" class="is-geo"></rect><text x="682" y="50">Part 6</text><text x="682" y="67" class="series-sub">manifolds</text></a>
+                            <a href="math-gdl-07-spectral.html"><rect x="494" y="182" width="84" height="48" rx="6" class="is-spec"></rect><text x="536" y="202">Part 7</text><text x="536" y="219" class="series-sub">spectral</text></a>
+                            <a href="math-gdl-08-graphs.html"><rect x="640" y="182" width="84" height="48" rx="6" class="is-spec"></rect><text x="682" y="202">Part 8</text><text x="682" y="219" class="series-sub">graphs</text></a>
+                        </g>
+                        <text x="609" y="18" class="series-branch is-geo">geometric branch</text>
+                        <text x="609" y="252" class="series-branch is-spec">spectral branch</text>
+                    </svg>
+                </div>
+                <figcaption><strong>Fig. 7.</strong> How the parts depend on each other, following each
+                    post's stated prerequisites. Parts 1 to 4 build the shared foundation. Part 8 also uses
+                    the symmetry of Part 2 throughout.</figcaption>
+            </figure>
+            <p>
+                If you have less time, here are some shorter routes. The parts were written to be read in
+                order, so on a shorter route you may need to look back at a skipped part now and then.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>If you…</th><th>Read</th><th>Thread</th><th>About</th></tr></thead>
+                <tbody>
+                    <tr><td>build models and have an hour</td><td><a href="math-gdl-02-groups.html">2</a>, <a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-08-graphs.html">8</a></td><td>symmetry, gradients, graph networks</td><td>60 min</td></tr>
+                    <tr><td>care most about symmetry</td><td><a href="math-gdl-01-sets-maps.html">1</a>, <a href="math-gdl-02-groups.html">2</a>, <a href="math-gdl-08-graphs.html">8</a></td><td>invariance and equivariance</td><td>60 min</td></tr>
+                    <tr><td>want the geometry</td><td><a href="math-gdl-03-spaces.html">3</a>, <a href="math-gdl-05-topology.html">5</a>, <a href="math-gdl-06-manifolds.html">6</a></td><td>distance, shape and curvature</td><td>65 min</td></tr>
+                    <tr><td>like signals and waves</td><td><a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-07-spectral.html">7</a>, <a href="math-gdl-08-graphs.html">8</a></td><td>the Laplacian and Fourier analysis</td><td>64 min</td></tr>
+                    <tr><td>want all of it</td><td><a href="math-gdl-01-sets-maps.html">1</a> to <a href="math-gdl-08-graphs.html">8</a>, in order</td><td>everything</td><td>167 min</td></tr>
+                </tbody>
+            </table></div>
+            <p>
+                Every part also has a hands-on playground that runs Python in the browser:
+                <a href="math-gdl-01-sets-maps-playground/">1</a>,
+                <a href="math-gdl-02-groups-playground/">2</a>, <a href="math-gdl-03-spaces-playground/">3</a>,
+                <a href="math-gdl-04-calculus-playground/">4</a>, <a href="math-gdl-05-topology-playground/">5</a>,
+                <a href="math-gdl-06-manifolds-playground/">6</a>, <a href="math-gdl-07-spectral-playground/">7</a>,
+                <a href="math-gdl-08-graphs-playground/">8</a>. The first load takes up to half a minute. In all,
+                the series has eight notebooks, eight interactive figures, eight playgrounds and 48 quiz
+                questions, each with an explanation for every answer.
+            </p>
+            <details class="aside">
+                <summary>A pocket glossary of ideas that keep coming back</summary>
+                <p>
+                    These are the one-line versions I keep in my head. Each part gives the careful definition.
+                </p>
+                <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>How I think of it</th><th>Where it appears</th></tr></thead>
+                <tbody>
+                    <tr><td>Symmetry</td><td>a change that leaves what you care about untouched</td><td>Parts <a href="math-gdl-01-sets-maps.html">1</a>, <a href="math-gdl-02-groups.html">2</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Equivariance</td><td>transform the input and the output transforms the same way</td><td>Parts <a href="math-gdl-02-groups.html">2</a>, <a href="math-gdl-06-manifolds.html">6</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Invariance</td><td>transform the input and the output does not change at all</td><td>Parts <a href="math-gdl-01-sets-maps.html">1</a>, <a href="math-gdl-02-groups.html">2</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Inner product</td><td>the choice that gives lengths, angles, and turns a derivative into a gradient</td><td>Parts <a href="math-gdl-03-spaces.html">3</a>, <a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-07-spectral.html">7</a></td></tr>
+                    <tr><td>Laplacian</td><td>how much a value differs from its neighbours' average</td><td>Parts <a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-07-spectral.html">7</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Heat flow</td><td>repeated local averaging; smooths, and eventually oversmooths</td><td>Parts <a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-07-spectral.html">7</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Euler characteristic</td><td>vertices minus edges plus faces; counts holes, and survives deformation</td><td>Parts <a href="math-gdl-05-topology.html">5</a>, <a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>Spectrum</td><td>an operator's eigenvalues; often tells apart what nothing else does</td><td>Parts <a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-07-spectral.html">7</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Fourier basis</td><td>waves that every convolution only rescales</td><td>Parts <a href="math-gdl-07-spectral.html">7</a>, <a href="math-gdl-08-graphs.html">8</a></td></tr>
+                    <tr><td>Manifold</td><td>a space that looks flat up close but may curve, close up or have holes</td><td>Parts <a href="math-gdl-05-topology.html">5</a>, <a href="math-gdl-06-manifolds.html">6</a></td></tr>
+                    <tr><td>Conditioning</td><td>how unevenly a problem stretches different directions; decides how hard it is to solve or undo</td><td>Parts <a href="math-gdl-04-calculus.html">4</a>, <a href="math-gdl-07-spectral.html">7</a></td></tr>
+                </tbody>
+            </table></div>
+            </details>
+            <p>
+                The architectures built on all this, from convolutional and graph networks to equivariant
+                transformers, are the subject of a separate series. Until then, the proto-book of
+                <a href="#ref-2">Bronstein et al. (2021)</a>, written by experts in the field, tells that part
+                of the story far better than I could.
+            </p>
+            <p>
+                If one of these puzzles made you stop and think, start with
+                <a href="math-gdl-01-sets-maps.html">Part 1</a>, or jump to the one you liked. I am still
+                learning this material, so corrections and questions are very welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Eight puzzles that helped me understand geometric deep learning. <em>Math for
+                GDL</em>, series overview. https://www.adpham.de/blog/math-gdl-00-overview.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl00,
+  title   = "Eight Puzzles That Helped Me Understand Geometric Deep Learning",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-00-overview.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Bronstein, M. M., Bruna, J., Cohen, T. &amp; Veličković, P.
+                    <a href="https://arxiv.org/abs/2104.13478" target="_blank" rel="noopener noreferrer">“Geometric deep learning: grids, groups, graphs, geodesics, and gauges.”</a>
+                    arXiv:2104.13478 (2021).</li>
+            </ol>
+
+        </div>
+
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+</body>
+
+</html>

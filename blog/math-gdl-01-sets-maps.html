@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sets, Maps, and the Hypothesis Class | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 1: sets, maps, composition and the hypothesis class from Mathematical Foundations of Geometric Deep Learning, with every equation checked in NumPy.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, the mathematics behind Geometric Deep Learning.
+    A separate GDL series (the architectures themselves) is planned; it should
+    use its own file prefix, e.g. gdl-NN-*.html, so the two never collide.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0).
+    Planned posts (file names reserved, adjust as the series evolves):
+      1. math-gdl-01-sets-maps.html   — §1.1 sets, maps, hypothesis class   (this file)
+      2. math-gdl-02-groups.html      — §1.2 groups, invariance, equivariance
+      3. math-gdl-03-spaces.html      — §1.3 + §2 vector spaces, norms, metrics, inner products
+      4. math-gdl-04-calculus.html    — §3 gradients, divergence, Laplacian, gradient descent
+      5. math-gdl-05-topology.html    — §4.1–4.2 + §4.4 topology, manifold hypothesis
+      6. math-gdl-06-manifolds.html   — §4.3 manifolds, tangent spaces, gauges
+      7. math-gdl-07-spectral.html    — §5–6 Hilbert spaces, eigenfunctions, Fourier
+      8. math-gdl-08-graphs.html      — §7 graph Laplacian, frequencies, message passing
+    Running example across the series: a tiny set of 4 weather stations.
+    Post conventions: TOC, notation table, numbered figures, inline citations
+    linked to #ref-N, "Cited as" + BibTeX block, numbered references.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Sets, Maps, and the Hypothesis Class</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 1</span>
+                <time datetime="2026-11-18">November 18, 2026</time>
+                <span>Reading time: 20 min</span>
+                <span>Prerequisites: some linear algebra and Python</span>
+            </div>
+            <p class="article-deck">
+                Part 1 of Math for GDL, a series on the mathematics behind geometric deep learning:
+                sets, maps, composition, and the hypothesis class, with every equation checked in
+                NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                Train the same network twice from different random seeds, and the two sets of weights
+                look nothing alike. Part of that difference is an illusion. Take a single hidden layer
+                with 1,000 units and shuffle the units, carrying each unit's incoming and outgoing
+                weights along with it. There are \( 1000! \approx 4 \times 10^{2567} \) ways to do
+                this, and every one of them computes exactly the same function. That number has 2,568
+                digits; the number of atoms in the observable universe has about 80.
+            </p>
+            <p>
+                Explaining why takes no advanced mathematics: only sets, maps, and the question of when
+                two different inputs can produce the same output. The review behind this series starts
+                in exactly the same place.
+            </p>
+            <p>
+                Geometric deep learning (GDL) designs neural networks around the symmetries of their
+                data. Convolutions do this for images, message passing for graphs, and equivariant
+                layers for molecules and point clouds (<a href="#ref-2">Bronstein et al. 2021</a>). The
+                mathematics behind it spans group theory, differential geometry, functional analysis
+                and spectral graph theory.
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a> collect all of it into
+                a single 78-page review.
+            </p>
+            <p>
+                This series, <em>Math for GDL</em>, works through that review one section at a time. It
+                covers the mathematics only; the architectures built on it will get a separate GDL
+                series. I'm writing these notes as I learn the material, so they assume only some linear
+                algebra and Python. Every equation comes with a numerical check in an accompanying
+                <a href="#code">notebook</a>.
+            </p>
+            <p>
+                Part 1 covers §1.1: sets, maps, composition, and the hypothesis class. Nothing here is
+                geometric yet. What the section does give us is a precise picture of three things: what a
+                neural network is, what training does, and what GDL changes. Fig. 1 is that picture. By
+                the end of the post, every label in it will be defined.
+            </p>
+            <figure>
+                <svg viewBox="0 0 720 330" role="img" aria-labelledby="fig0-title" style="color: var(--color-ink); font-family: inherit; font-size: 15px;">
+                    <title id="fig0-title">Overview diagram. Two parameter vectors, theta and theta prime, both map to the same learned map inside the hypothesis class F. F sits inside the set of all maps from X to Y. The target f-star lies outside F. The distance from the target to the best member of F is the approximation error; the distance from the best member to the learned map is the estimation error. A dashed region inside F marks the symmetric maps of Part 2.</title>
+                    <defs>
+                        <marker id="fig0-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+                        </marker>
+                    </defs>
+                    <ellipse cx="105" cy="185" rx="80" ry="105" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    <text x="105" y="64" text-anchor="middle" fill="currentColor">parameters Θ</text>
+                    <rect x="235" y="22" width="470" height="296" rx="14" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    <text x="252" y="48" fill="currentColor">all maps 𝒳 → 𝒴, the set 𝒴<tspan baseline-shift="super" font-size="11">𝒳</tspan></text>
+                    <ellipse cx="440" cy="200" rx="150" ry="95" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    <text x="440" y="128" text-anchor="middle" fill="currentColor">hypothesis class ℱ</text>
+                    <ellipse cx="385" cy="255" rx="50" ry="22" fill="none" stroke-width="1.5" stroke-dasharray="5 4" style="stroke: var(--color-muted);"/>
+                    <text x="385" y="260" text-anchor="middle" style="fill: var(--color-muted); font-size: 13px;">ℱ<tspan baseline-shift="sub" font-size="10">G</tspan> (Part 2)</text>
+                    <g fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#fig0-arrow)">
+                        <path d="M 103 146 Q 300 110 471 207"/>
+                        <path d="M 128 226 Q 300 240 471 214"/>
+                    </g>
+                    <text x="272" y="124" text-anchor="middle" fill="currentColor">θ ↦ f<tspan baseline-shift="sub" font-size="11">θ</tspan></text>
+                    <circle cx="97" cy="148" r="4.5" fill="currentColor"/>
+                    <text x="86" y="153" text-anchor="end" fill="currentColor">θ</text>
+                    <circle cx="122" cy="226" r="4.5" fill="currentColor"/>
+                    <text x="111" y="231" text-anchor="end" fill="currentColor">θ′</text>
+                    <line x1="655" y1="95" x2="570" y2="160" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4"/>
+                    <line x1="570" y1="160" x2="480" y2="212" stroke-width="1.5" stroke-dasharray="2 4" style="stroke: var(--color-accent);"/>
+                    <polygon points="655.0,85.0 657.5,91.6 664.5,91.9 659.0,96.3 660.9,103.1 655.0,99.2 649.1,103.1 651.0,96.3 645.5,91.9 652.5,91.6" fill="currentColor"/>
+                    <text x="655" y="74" text-anchor="middle" fill="currentColor">target f*</text>
+                    <text x="614" y="144" style="fill: var(--color-ink-2); font-size: 13px;"><tspan x="614">approximation</tspan><tspan x="614" dy="16">error</tspan></text>
+                    <circle cx="570" cy="160" r="4.5" fill="currentColor"/>
+                    <text x="560" y="150" text-anchor="end" fill="currentColor" style="font-size: 14px;">best in ℱ</text>
+                    <text x="518" y="180" text-anchor="end" style="fill: var(--color-accent); font-size: 13px;">estimation error</text>
+                    <circle cx="480" cy="212" r="5" style="fill: var(--color-accent);"/>
+                    <text x="480" y="236" text-anchor="middle" style="fill: var(--color-accent);">learned map</text>
+                </svg>
+                <figcaption><strong>Fig. 1.</strong> The whole post in one picture. A parametrization
+                    sends each parameter vector \( \theta \) to a map \( f_\theta \). The maps it reaches
+                    form the hypothesis class \( \mathcal{F} \), a region inside the set
+                    \( \mathcal{Y}^{\mathcal{X}} \) of all maps \( \mathcal{X} \to \mathcal{Y} \).
+                    Different parameters can reach the same map (two arrows, one endpoint). Training on
+                    data lands on a learned map \( \hat{f} = f_{\hat{\theta}} \). Its distance from the
+                    target \( f^* \) has two parts: the <em>approximation error</em> (how close
+                    \( \mathcal{F} \) can get at best) and the <em>estimation error</em> (how far training
+                    lands from that best member). GDL restricts the search to the symmetric maps
+                    \( \mathcal{F}_G \) (dashed), the subject of Part 2.</figcaption>
+            </figure>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#sets">Sets</a></li>
+                    <li><a href="#maps">Maps</a>
+                        <ol><li><a href="#map-types">Injective, surjective, bijective</a></li></ol>
+                    </li>
+                    <li><a href="#composition">Composition</a></li>
+                    <li><a href="#datasets">Cartesian products and datasets</a></li>
+                    <li><a href="#hypothesis-class">The hypothesis class</a>
+                        <ol>
+                            <li><a href="#parametrization">The parametrization is not injective</a></li>
+                            <li><a href="#trade-off">The size trade-off</a></li>
+                            <li><a href="#gdl">Where geometric deep learning comes in</a></li>
+                        </ol>
+                    </li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( x \in A \)</td><td>\( x \) is an element of the set \( A \)</td></tr>
+                    <tr><td>\( A \subseteq B \)</td><td>\( A \) is a subset of \( B \)</td></tr>
+                    <tr><td>\( |A| \)</td><td>Cardinality: the number of elements of a finite set \( A \)</td></tr>
+                    <tr><td>\( \mathcal{X}, \mathcal{Y} \)</td><td>Input set and output (label) set</td></tr>
+                    <tr><td>\( f : \mathcal{X} \to \mathcal{Y} \)</td><td>A map with domain \( \mathcal{X} \) and codomain \( \mathcal{Y} \)</td></tr>
+                    <tr><td>\( f(\mathcal{X}) \)</td><td>The image of \( f \): the values it actually attains</td></tr>
+                    <tr><td>\( g \circ f \)</td><td>Composition: apply \( f \), then \( g \)</td></tr>
+                    <tr><td>\( \mathcal{X} \times \mathcal{Y} \)</td><td>Cartesian product: all ordered pairs \( (x, y) \)</td></tr>
+                    <tr><td>\( \Gamma_f \)</td><td>The graph of \( f \): the pairs \( (x, f(x)) \)</td></tr>
+                    <tr><td>\( \mathcal{D} \)</td><td>A dataset: a finite sequence of pairs in \( \mathcal{X} \times \mathcal{Y} \)</td></tr>
+                    <tr><td>\( W^{(k)}, b^{(k)} \)</td><td>Weight matrix and bias vector of layer \( k \)</td></tr>
+                    <tr><td>\( \Theta \)</td><td>Parameter space, e.g. \( \mathbb{R}^p \) for \( p \) weights and biases</td></tr>
+                    <tr><td>\( \mathcal{Y}^{\mathcal{X}} \)</td><td>The set of all maps \( \mathcal{X} \to \mathcal{Y} \)</td></tr>
+                    <tr><td>\( \mathcal{F} \)</td><td>Hypothesis class, a subset of \( \mathcal{Y}^{\mathcal{X}} \), often \( \{ f_\theta \mid \theta \in \Theta \} \)</td></tr>
+                    <tr><td>\( \ell \)</td><td>Loss function</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="sets">Sets</h2>
+            <p class="skip-note">
+                <em>Comfortable with sets and functions? Skim the definitions, read the weather-station
+                example (it returns in every part), and pick up again at
+                <a href="#hypothesis-class">The hypothesis class</a>.</em>
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Set).</span> A <strong>set</strong> is a
+                    collection of distinct objects, called its <strong>elements</strong>. The order in which
+                    elements are listed does not matter, and listing an element twice changes nothing:
+                    \( \{a, b\} = \{b, a\} \) and \( \{a, a\} = \{a\} \). We write \( x \in A \) if
+                    \( x \) is an element of \( A \), and \( x \notin A \) otherwise.</p>
+            </div>
+            <details class="aside">
+                <summary>Aside: can a set be defined at all?</summary>
+                <p>
+                    Definition 1 leans on the word <em>collection</em>, which is no more precise than
+                    <em>set</em>. That is unavoidable. The standard foundation of mathematics is
+                    Zermelo–Fraenkel set theory with the axiom of choice (ZFC), and there, sets and the
+                    membership relation \( \in \) are primitive notions. The axioms say how sets behave
+                    without saying what they are, much as Hilbert's axioms for geometry leave points and
+                    lines undefined. The naive definition above is the one the review uses, and it is all
+                    this series needs.
+                </p>
+            </details>
+            <p>
+                Membership is the only structure a set carries: there is no ordering, no distance, and
+                no notion of two elements being close. Throughout the series we use a running example of
+                four weather stations:
+            </p>
+            <p>
+                $$ \mathcal{S} = \{\text{aachen},\ \text{berlin},\ \text{cologne},\ \text{dresden}\}. $$
+            </p>
+            <p>
+                As a set, \( \mathcal{S} \) does not encode that Aachen and Cologne are neighbours while
+                Dresden lies at the other end of the country. You can read much of the review, and this series, as adding
+                structure to a bare set like this, one kind at a time:
+            </p>
+            <ul>
+                <li><strong>Groups</strong> (§1.2, <a href="math-gdl-02-groups.html">Part 2</a>) add symmetry: transformations that leave something unchanged.</li>
+                <li><strong>Vector spaces</strong>, <strong>norms</strong> and <strong>inner products</strong>
+                    (§1.3, §2, <a href="math-gdl-03-spaces.html">Part 3</a>) let us add and scale elements,
+                    then measure length and angle.</li>
+                <li><strong>Metrics</strong> (§2.2, also Part 3) add distance.</li>
+                <li><strong>Topology</strong> and <strong>manifolds</strong> (§4, Parts 5 and 6) add nearness and smoothness
+                    without requiring global coordinates.</li>
+                <li><strong>Graphs</strong> (§7, Part 8) add explicit neighbourhood relations, such as which
+                    stations are adjacent.</li>
+            </ul>
+            <p>
+                You can specify a set by listing its elements, as above, or with
+                <strong>set-builder notation</strong>, which states a condition for membership. The
+                vertical bar reads <em>such that</em>:
+            </p>
+            <p>
+                $$ T = \{\, t \in \mathbb{R} \mid -30 &lt; t &lt; 50 \,\}. $$
+            </p>
+            <p>
+                Here \( T \) is the set of real numbers strictly between −30 and 50, a plausible range
+                of air temperatures in °C. Two more notions come up constantly:
+            </p>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Subset, cardinality).</span> A set
+                    \( A \) is a <strong>subset</strong> of a set \( B \), written \( A \subseteq B \), if
+                    every element of \( A \) is also an element of \( B \). The
+                    <strong>cardinality</strong> \( |A| \) of a finite set \( A \) is its number of
+                    elements.</p>
+            </div>
+            <p>
+                For example, \( \{\text{aachen}, \text{cologne}\} \subseteq \mathcal{S} \) and
+                \( |\mathcal{S}| = 4 \). The review also defines union, intersection, difference,
+                complement, power sets and cardinality for infinite sets; later posts introduce those
+                when they are needed.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> A set's lack of order is not pedantry. A 3D point cloud
+                is a set of points, and the atoms of a molecule or the nodes of a graph have no natural
+                first element either. A network that reads such data as an ordered list can give
+                different answers for the same object listed in a different order. PointNet
+                (<a href="#ref-11">Qi et al. 2017</a>) avoids this by combining per-point features with
+                max pooling, which ignores order. Deep Sets (<a href="#ref-10">Zaheer et al. 2017</a>)
+                went further. For sets drawn from a countable universe, they proved that every
+                order-independent function can be written as
+                \( \rho\big(\sum_{a \in A} \phi(a)\big) \) for suitable maps \( \phi \) and
+                \( \rho \). Order-independence is the first of the symmetries that Part 2 makes
+                precise.
+            </p>
+
+            <h2 id="maps">Maps</h2>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Map).</span> Let \( \mathcal{X} \) and
+                    \( \mathcal{Y} \) be sets. A <strong>map</strong> \( f : \mathcal{X} \to \mathcal{Y} \)
+                    is a rule that assigns to each element \( x \in \mathcal{X} \) exactly one element
+                    \( f(x) \in \mathcal{Y} \). The set \( \mathcal{X} \) is the <strong>domain</strong> of
+                    \( f \) and \( \mathcal{Y} \) is its <strong>codomain</strong>. We write
+                    \( x \mapsto f(x) \) for the action of \( f \) on a single element.</p>
+            </div>
+            <div class="definition" id="def-4">
+                <p><span class="definition-label">Definition 4 (Image).</span> The <strong>image</strong>
+                    of a map \( f : \mathcal{X} \to \mathcal{Y} \) is the set of values it attains,
+                    $$ f(\mathcal{X}) = \{\, f(x) \mid x \in \mathcal{X} \,\} \subseteq \mathcal{Y}. $$</p>
+            </div>
+            <p>
+                Both clauses of <a href="#def-3">Definition 3</a> matter: <em>every</em> input gets an
+                output, and no input gets two. A day of temperature readings is a map
+                \( \mathcal{S} \to \mathbb{R} \); an image classifier is a map from the set of images to
+                the set of class labels.
+            </p>
+            <details class="aside">
+                <summary>Aside: terminology differences from the review</summary>
+                <p>
+                    The review reserves the word <em>function</em> for maps into a set of numbers such
+                    as \( \mathbb{R} \), but most machine learning texts, this one included, use the two
+                    words interchangeably. The review also uses <em>image</em> for a single value:
+                    \( f(x) \) is the image of \( x \). For the whole set of values, which
+                    <a href="#def-4">Definition 4</a> calls the image of \( f \), it writes
+                    \( \operatorname{ran} f \) (the range).
+                </p>
+            </details>
+            <p>
+                The codomain is part of how a map is declared; the image depends on its values. The two
+                need not coincide (Fig. 2).
+            </p>
+            <figure>
+                <svg viewBox="0 0 640 284" role="img" aria-labelledby="fig1-title" style="color: var(--color-ink); font-family: inherit; font-size: 18px;">
+                    <title id="fig1-title">A map from four stations to the codomain warm, cold, mild. Aachen and Cologne map to warm, Berlin and Dresden to cold. Mild is never reached.</title>
+                    <defs>
+                        <marker id="fig1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+                        </marker>
+                    </defs>
+                    <ellipse cx="150" cy="128" rx="105" ry="112" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    <ellipse cx="490" cy="128" rx="95" ry="112" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    <rect x="450" y="60" width="80" height="86" rx="12" fill="none" stroke-width="2" stroke-dasharray="6 4" style="stroke: var(--color-accent);"/>
+                    <text x="490" y="46" text-anchor="middle" style="fill: var(--color-accent); font-size: 15px;">image</text>
+                    <g fill="currentColor" text-anchor="middle" dominant-baseline="middle">
+                        <text x="150" y="56">aachen</text>
+                        <text x="150" y="100">berlin</text>
+                        <text x="150" y="144">cologne</text>
+                        <text x="150" y="188">dresden</text>
+                        <text x="490" y="82">warm</text>
+                        <text x="490" y="124">cold</text>
+                        <text x="490" y="196" style="fill: var(--color-muted);">mild</text>
+                        <text x="150" y="266">𝒮 (domain)</text>
+                        <text x="490" y="266">codomain</text>
+                    </g>
+                    <g stroke="currentColor" stroke-width="1.5" marker-end="url(#fig1-arrow)">
+                        <line x1="210" y1="56" x2="458" y2="80"/>
+                        <line x1="210" y1="100" x2="458" y2="122"/>
+                        <line x1="214" y1="144" x2="458" y2="86"/>
+                        <line x1="214" y1="188" x2="458" y2="128"/>
+                    </g>
+                </svg>
+                <figcaption><strong>Fig. 2.</strong> A labelling map from the four stations to the
+                    codomain {warm, cold, mild}. Each station has exactly one outgoing arrow, as the
+                    definition requires. The image (dashed) is {warm, cold}: <em>mild</em> belongs to the
+                    codomain but is never attained, so the map is not surjective. Two stations share each
+                    label, so it is not injective either.</figcaption>
+            </figure>
+
+            <h3 id="map-types">Injective, surjective, bijective</h3>
+            <div class="definition" id="def-5">
+                <p><span class="definition-label">Definition 5 (Injective, surjective, bijective).</span>
+                    Let \( f : \mathcal{X} \to \mathcal{Y} \) be a map.</p>
+                <ol>
+                    <li>\( f \) is <strong>injective</strong> (one-to-one) if for all
+                        \( x_1, x_2 \in \mathcal{X} \), \( f(x_1) = f(x_2) \) implies \( x_1 = x_2 \).</li>
+                    <li>\( f \) is <strong>surjective</strong> (onto) if for every \( y \in \mathcal{Y} \)
+                        there exists \( x \in \mathcal{X} \) with \( f(x) = y \); equivalently,
+                        \( f(\mathcal{X}) = \mathcal{Y} \).</li>
+                    <li>\( f \) is <strong>bijective</strong> if it is both injective and surjective.</li>
+                </ol>
+            </div>
+            <p>
+                In words, an injective map never sends two inputs to the same output, and a surjective
+                map reaches every element of its codomain. A bijection pairs the two sets up exactly, so
+                it can be undone: it has an <strong>inverse</strong>
+                \( f^{-1} : \mathcal{Y} \to \mathcal{X} \) with \( f^{-1}(f(x)) = x \) for all
+                \( x \in \mathcal{X} \) and \( f(f^{-1}(y)) = y \) for all \( y \in \mathcal{Y} \). The
+                map in Fig. 2 is neither injective nor surjective.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> <em>Normalizing flows</em> depend on bijectivity. A flow
+                generates data by pushing simple random noise \( z \) through a bijection,
+                \( x = f(z) \). Because \( f \) can be undone, every data point comes from exactly one
+                noise vector, \( z = f^{-1}(x) \). That lets the change-of-variables formula compute
+                the probability of \( x \) exactly. RealNVP (<a href="#ref-12">Dinh et al. 2017</a>)
+                builds \( f \) from layers designed to be bijective, with an inverse that is cheap to
+                compute. An ordinary ReLU network would not work here: as an aside below explains, it is
+                typically not even injective.
+            </p>
+            <p>
+                On finite sets each property can be checked by enumeration. Representing a map as a
+                Python <code>dict</code>:
+            </p>
+            <pre><code>from itertools import product
+
+STATIONS = {"aachen", "berlin", "cologne", "dresden"}
+
+def is_injective(f):
+    return len(set(f.values())) == len(f)
+
+def is_surjective(f, codomain):
+    return set(f.values()) == set(codomain)
+
+label = {"aachen": "warm", "berlin": "cold",
+         "cologne": "warm", "dresden": "cold"}
+
+assert not is_injective(label)                 # aachen and cologne collide
+assert is_surjective(label, {"cold", "warm"})  # both labels are used
+
+# pigeonhole: every one of the 2**4 possible labelings fails injectivity
+for values in product(["cold", "warm"], repeat=4):
+    assert not is_injective(dict(zip(sorted(STATIONS), values)))</code></pre>
+            <p>
+                Two details matter here. First, compare the second assertion with Fig. 2. The code
+                declares the codomain {cold, warm}, and with that codomain the assignment is surjective.
+                Fig. 2 declares {warm, cold, mild}, and there the same assignment is not. The values are
+                identical; only the declared codomain differs. That is why <code>is_surjective</code>
+                has to take the codomain as an argument: the image can be computed from the map's
+                values, but the codomain cannot.
+            </p>
+            <p>
+                Second, the loop checks one instance of the <strong>pigeonhole principle</strong>: put
+                more pigeons than holes, and some hole gets at least two. So an injection between finite
+                sets requires \( |\mathcal{X}| \le |\mathcal{Y}| \), and no map from four stations to two
+                labels can be injective.
+            </p>
+
+            <h2 id="composition">Composition</h2>
+            <div class="definition" id="def-6">
+                <p><span class="definition-label">Definition 6 (Composition).</span> Let
+                    \( f : \mathcal{X} \to \mathcal{Y} \) and \( g : \mathcal{Y} \to \mathcal{Z} \) be maps.
+                    Their <strong>composition</strong> is the map \( g \circ f : \mathcal{X} \to \mathcal{Z} \)
+                    defined by
+                    $$ (g \circ f)(x) = g\big(f(x)\big) \quad \text{for all } x \in \mathcal{X}. $$</p>
+            </div>
+            <p>
+                Composition requires the codomain of \( f \) to match the domain of \( g \), and
+                \( g \circ f \) reads right to left: \( f \) is applied first. It is not commutative; in
+                general \( g \circ f \neq f \circ g \), and one side may not even be defined. It is,
+                however, associative:
+            </p>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (Associativity).</span> For maps
+                    \( f : \mathcal{X} \to \mathcal{Y} \), \( g : \mathcal{Y} \to \mathcal{Z} \) and
+                    \( h : \mathcal{Z} \to \mathcal{W} \),
+                    $$ h \circ (g \circ f) = (h \circ g) \circ f. $$</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Both sides are maps \( \mathcal{X} \to \mathcal{W} \). For every
+                        \( x \in \mathcal{X} \),
+                        $$ \begin{aligned} \big(h \circ (g \circ f)\big)(x) &= h\big((g \circ f)(x)\big) && \text{; Definition 6} \\ &= h\big(g(f(x))\big) && \text{; Definition 6 again} \\ &= (h \circ g)\big(f(x)\big) && \text{; read backwards} \\ &= \big((h \circ g) \circ f\big)(x). \end{aligned} $$
+                        Two maps with the same domain and codomain that agree at every point are equal. ∎</p>
+                </details>
+            </div>
+            <p>
+                Composition also preserves the properties in <a href="#def-5">Definition 5</a>. The
+                review states this without proof; the proof is short enough to include.
+            </p>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2.</span> Let
+                    \( f : \mathcal{X} \to \mathcal{Y} \) and \( g : \mathcal{Y} \to \mathcal{Z} \). If
+                    \( f \) and \( g \) are both injective, so is \( g \circ f \). If both are surjective,
+                    so is \( g \circ f \). Hence if both are bijective, so is \( g \circ f \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Injective: follow two inputs back through the layers.
+                        $$ \begin{aligned} g(f(x_1)) = g(f(x_2)) &\;\Rightarrow\; f(x_1) = f(x_2) && \text{; } g \text{ injective} \\ &\;\Rightarrow\; x_1 = x_2 && \text{; } f \text{ injective} \end{aligned} $$
+                        Surjective: given \( z \in \mathcal{Z} \), choose \( y \in \mathcal{Y} \) with
+                        \( g(y) = z \) (\( g \) is surjective), then \( x \in \mathcal{X} \) with
+                        \( f(x) = y \) (\( f \) is surjective). Now \( (g \circ f)(x) = g(y) = z \). ∎</p>
+                </details>
+            </div>
+            <p>
+                A feed-forward network with \( L \) layers is exactly such a composition,
+            </p>
+            <p>
+                $$ f = f_L \circ f_{L-1} \circ \cdots \circ f_1, \qquad f_k(h) = \sigma\big(W^{(k)} h + b^{(k)}\big). $$
+            </p>
+            <p>
+                Each layer \( f_k \) does two things. It first applies an <strong>affine map</strong>
+                \( h \mapsto W^{(k)} h + b^{(k)} \), a matrix multiplication followed by a shift. It then
+                applies a nonlinearity \( \sigma \) to each coordinate separately (the last layer
+                usually skips this step). Composition makes the whole network a single map
+                \( \mathcal{X} \to \mathcal{Y} \). Associativity adds that we can group the layers
+                however we like, for instance into blocks, without changing that map. A two-layer
+                example:
+            </p>
+            <pre><code>import numpy as np
+
+rng = np.random.default_rng(11)
+W1, b1 = rng.normal(size=(3, 2)), rng.normal(size=3)
+W2, b2 = rng.normal(size=(1, 3)), rng.normal(size=1)
+
+f1 = lambda x: np.maximum(W1 @ x + b1, 0.0)   # f1 : R^2 -> R^3 (ReLU layer)
+f2 = lambda h: W2 @ h + b2                    # f2 : R^3 -> R^1 (linear output)
+
+def compose(g, f):
+    return lambda x: g(f(x))
+
+network = compose(f2, f1)
+x = rng.normal(size=2)
+assert np.allclose(network(x), f2(f1(x)))     # composition is nesting
+
+f3 = lambda y: np.tanh(y)                     # associativity
+assert np.allclose(compose(compose(f3, f2), f1)(x),
+                   compose(f3, compose(f2, f1))(x))</code></pre>
+            <p>
+                Composing in the wrong order, <code>compose(f1, f2)</code>, asks for
+                \( f_1 \circ f_2 \), which is undefined: \( f_2 \) outputs vectors in
+                \( \mathbb{R}^1 \), but \( f_1 \) expects \( \mathbb{R}^2 \). Python only notices when
+                you call the composite. Give it a valid input for \( f_2 \) (any vector in
+                \( \mathbb{R}^3 \)), and the matrix multiplication inside \( f_1 \) fails with a shape
+                error.
+            </p>
+            <details class="aside">
+                <summary>Aside: are neural networks injective?</summary>
+                <p>
+                    The review remarks that neural networks are generally not bijective. Injectivity is
+                    the easy one to lose. A ReLU layer \( h \mapsto \max(Wh + b, 0) \) outputs 0 for
+                    every unit whose <strong>pre-activation</strong>, the value before the ReLU, is
+                    negative. Where fewer units are active than there are input dimensions, the layer
+                    squeezes its input into fewer directions than it started with, so different inputs
+                    land on the same output. (Wide enough layers can avoid this: from
+                    \( \max(x, 0) \) and \( \max(-x, 0) \) you can recover \( x \) exactly.) And if the
+                    first layer \( f_1 \) is not injective, neither is the network. Two inputs merged by
+                    \( f_1 \) stay merged by every later layer.
+                </p>
+            </details>
+
+            <h2 id="datasets">Cartesian products and datasets</h2>
+            <div class="definition" id="def-7">
+                <p><span class="definition-label">Definition 7 (Cartesian product).</span> The
+                    <strong>Cartesian product</strong> of sets \( \mathcal{X} \) and \( \mathcal{Y} \) is the
+                    set of ordered pairs
+                    $$ \mathcal{X} \times \mathcal{Y} = \{\, (x, y) \mid x \in \mathcal{X},\ y \in \mathcal{Y} \,\}, $$
+                    where \( (x, y) = (x', y') \) if and only if \( x = x' \) and \( y = y' \).</p>
+            </div>
+            <p>
+                Unlike a set, a pair is ordered: \( (\text{berlin}, \text{cold}) \) and
+                \( (\text{cold}, \text{berlin}) \) are different objects. For finite sets
+                \( |\mathcal{X} \times \mathcal{Y}| = |\mathcal{X}|\,|\mathcal{Y}| \), so four stations
+                and two labels give eight pairs. A supervised dataset of \( n \) examples is a finite
+                sequence of such pairs,
+            </p>
+            <p>
+                $$ \mathcal{D} = \big( (x_1, y_1), \ldots, (x_n, y_n) \big), \qquad (x_i, y_i) \in \mathcal{X} \times \mathcal{Y}. $$
+            </p>
+            <p>
+                We use a sequence rather than a set because a repeated example should count twice, and a
+                set would merge the copies. Without repeats, \( \mathcal{D} \) can be viewed as a subset of
+                \( \mathcal{X} \times \mathcal{Y} \). (Collections that allow repeats are called
+                <em>multisets</em>; they return with graph neural networks.)
+            </p>
+            <div class="definition" id="def-8">
+                <p><span class="definition-label">Definition 8 (Graph).</span> The <strong>graph</strong>
+                    of a map \( f : \mathcal{X} \to \mathcal{Y} \) is the set
+                    $$ \Gamma_f = \{\, (x, f(x)) \mid x \in \mathcal{X} \,\} \subseteq \mathcal{X} \times \mathcal{Y}. $$</p>
+            </div>
+            <p>
+                A warning about the word. This <em>graph</em> is the one you draw when you plot a
+                function. It has nothing to do with the graphs of nodes and edges in §7, which appear
+                throughout geometric deep learning. Both meanings are standard, so context has to tell
+                them apart.
+            </p>
+            <details class="aside">
+                <summary>Aside: what a map is, formally</summary>
+                <p>
+                    The graph is also how set theory makes the word <em>rule</em> in
+                    <a href="#def-3">Definition 3</a> precise. In one common convention, a map from
+                    \( \mathcal{X} \) to \( \mathcal{Y} \) <em>is</em> a subset
+                    \( \Gamma \subseteq \mathcal{X} \times \mathcal{Y} \) together with the declared
+                    codomain \( \mathcal{Y} \). The only requirement is that every
+                    \( x \in \mathcal{X} \) is the first entry of exactly one pair in \( \Gamma \).
+                    (Many texts, the review's margin notes included,
+                    identify a map with its graph alone.) The graph determines the image but not the
+                    codomain, which is the formal reason <code>is_surjective</code> had to be told the
+                    codomain separately.
+                </p>
+            </details>
+            <p>
+                A dataset without repeated inputs or conflicting labels gives each training input
+                exactly one label. So it defines a map, but only on the training inputs: a
+                <em>partial</em> map from \( \mathcal{X} \) to \( \mathcal{Y} \). Learning means
+                choosing a map defined on all of \( \mathcal{X} \)
+                that approximately agrees with it. Exact agreement is often impossible (no line passes
+                through five points sampled from a curve) and usually undesirable when the labels are
+                noisy. When the hypothesis class does contain exact extensions, it is the class that
+                decides which one we get.
+            </p>
+
+            <h2 id="hypothesis-class">The hypothesis class</h2>
+            <div class="definition" id="def-9">
+                <p><span class="definition-label">Definition 9 (Hypothesis class).</span> Let
+                    \( \mathcal{Y}^{\mathcal{X}} \) denote the set of all maps
+                    \( \mathcal{X} \to \mathcal{Y} \). A <strong>hypothesis class</strong> is any subset
+                    \( \mathcal{F} \subseteq \mathcal{Y}^{\mathcal{X}} \). Its elements are called
+                    <strong>hypotheses</strong>, and a learning algorithm chooses one of them as its
+                    prediction rule.</p>
+            </div>
+            <p>
+                The notation \( \mathcal{Y}^{\mathcal{X}} \) comes from counting: for finite sets
+                \( |\mathcal{Y}^{\mathcal{X}}| = |\mathcal{Y}|^{|\mathcal{X}|} \). The \( 2^4 = 16 \)
+                labellings enumerated in the injectivity check above are exactly the elements of
+                \( \{\text{cold}, \text{warm}\}^{\mathcal{S}} \).
+            </p>
+            <p>
+                Definition 9 allows any subset, but in deep learning \( \mathcal{F} \) is almost always
+                <em>parametrized</em>. There is a parameter set \( \Theta \) and a map
+                \( \theta \mapsto f_\theta \) from \( \Theta \) to \( \mathcal{Y}^{\mathcal{X}} \). It
+                is an unusual-looking map, because its outputs are themselves maps. The hypothesis class
+                is its image (<a href="#def-4">Definition 4</a>):
+            </p>
+            <p>
+                $$ \mathcal{F} = \{\, f_\theta \mid \theta \in \Theta \,\}. $$
+            </p>
+            <p>
+                Linear regression is the simplest case, with \( \theta = (w, b) \) and
+                \( f_\theta(x) = w^\top x + b \). For a neural network, \( \Theta = \mathbb{R}^p \)
+                collects all \( p \) weights and biases, and choosing an architecture (depth, widths,
+                nonlinearities) fixes \( \mathcal{F} \). Training selects one member, ideally by <strong>empirical risk
+                minimization</strong> over the dataset
+                (<a href="#ref-3">Shalev-Shwartz &amp; Ben-David 2014</a>):
+            </p>
+            <p>
+                $$ \hat{\theta} \in \operatorname*{arg\,min}_{\theta \in \Theta} \; \frac{1}{n} \sum_{i=1}^{n} \ell\big(f_\theta(x_i),\, y_i\big). $$
+            </p>
+            <p>
+                Here \( \ell \) is a loss function measuring how wrong one prediction is, and
+                \( \operatorname{arg\,min} \) is the set of parameters at which the average loss is
+                smallest. It is written with \( \in \) rather than \( = \) because there can be several
+                minimizers. In practice gradient descent only approximates this; the review covers
+                losses and gradient descent in §3.7. The division of labour is the main point of this
+                post: the architecture chooses a set of maps, and training chooses one element of it.
+            </p>
+
+            <h3 id="parametrization">The parametrization is not injective</h3>
+            <p>
+                Is the parametrization \( \theta \mapsto f_\theta \) surjective? That depends on the
+                codomain we declare, just as in Fig. 2. As a map into \( \mathcal{Y}^{\mathcal{X}} \) it
+                is usually not, since most maps \( \mathcal{X} \to \mathcal{Y} \) are not networks of
+                the chosen shape. As a map into \( \mathcal{F} \) it is surjective by definition, since
+                \( \mathcal{F} \) is its image.
+            </p>
+            <p>
+                Either way, it is far from injective (<a href="#def-5">Definition 5</a>). Permuting the
+                hidden units of a layer, which means reordering the rows of \( W^{(1)} \) and
+                \( b^{(1)} \) together with the columns of \( W^{(2)} \), changes \( \theta \) but
+                leaves \( f_\theta \) unchanged:
+            </p>
+            <pre><code>perm = np.array([2, 0, 1])
+f1_perm = lambda x: np.maximum(W1[perm] @ x + b1[perm], 0.0)
+f2_perm = lambda h: W2[:, perm] @ h + b2
+network_perm = compose(f2_perm, f1_perm)
+
+assert not np.allclose(W1[perm], W1)              # different parameters...
+assert np.allclose(network(x), network_perm(x))   # ...same function
+                                                  # (the notebook tries 100 inputs)</code></pre>
+            <p>
+                A hidden layer of width \( k \) admits \( k! \) such permutations; the \( 1000! \) from
+                the opening is the case \( k = 1000 \). A network with hidden layers of widths
+                \( k_1, \ldots, k_m \) admits \( k_1! \cdots k_m! \). Together, these permutations form
+                what Part 2 will call a <em>group</em> <em>acting</em> on \( \Theta \). They are the
+                first symmetry in this series.
+            </p>
+            <p>
+                Permutations give only finitely many duplicates of each \( \theta \); ReLU networks
+                have infinitely many. Scale one hidden unit's incoming weights and bias by
+                some \( c &gt; 0 \), and its outgoing weight by \( 1/c \). Write the unit's incoming
+                weights as the row \( a^\top \) of \( W^{(1)} \), its bias as \( b \), and its outgoing
+                weight as \( w \). A positive factor passes through ReLU,
+                \( \max(cz, 0) = c \max(z, 0) \) for \( c &gt; 0 \), so the unit's contribution to the
+                output does not change:
+                $$ \begin{aligned} \textcolor{#e0453a}{\tfrac{1}{c}}\, w \max\big(\textcolor{#3b82f6}{c}\,(a^\top x + b),\, 0\big) &= \textcolor{#e0453a}{\tfrac{1}{c}}\, w \cdot \textcolor{#3b82f6}{c} \max(a^\top x + b,\, 0) && \text{; } c \text{ factors out} \\ &= w \max(a^\top x + b,\, 0) && \text{; } \tfrac{1}{c} \cdot c = 1 \end{aligned} $$
+                Every \( c &gt; 0 \) gives another \( \theta \) with the same \( f_\theta \). The notebook
+                checks both kinds of duplicate.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> These duplicates explain a puzzle from practice. Average
+                the weights of two independently trained networks and the result usually performs
+                badly, even when both originals are good. <a href="#ref-14">Entezari et al. (2022)</a>
+                conjectured that much of the problem is that the two networks list their hidden units
+                in different orders. <a href="#ref-13">Ainsworth et al. (2023)</a> gave algorithms that
+                permute one network's units to line up with the other's. After this alignment, they
+                found, wide enough networks (ResNets on CIFAR-10, for instance) can be averaged with
+                essentially no loss in accuracy. Model merging works because
+                \( \theta \mapsto f_\theta \) is not injective.
+            </p>
+
+            <details class="aside">
+                <summary>Aside: how large can a hypothesis class be?</summary>
+                <p>
+                    A fixed architecture fixes \( \mathcal{F} \). Now take the union of the
+                    one-hidden-layer classes over <em>all</em> widths. The result can approximate any
+                    continuous function on a compact subset of \( \mathbb{R}^d \) to any accuracy.
+                    (Compact means closed and bounded, like the cube \( [0, 1]^d \).) The approximation
+                    is uniform: it holds at every point of the set at once. This <strong>universal
+                    approximation</strong> property was proved for sigmoidal activations by
+                    <a href="#ref-4">Cybenko (1989)</a> and for general squashing functions by
+                    <a href="#ref-5">Hornik et al. (1989)</a>. <a href="#ref-6">Leshno et al. (1993)</a>
+                    extended it to every non-polynomial activation that satisfies mild regularity
+                    conditions, a class that includes ReLU. Expressiveness is therefore rarely the
+                    bottleneck. The harder question is which member of \( \mathcal{F} \) the data leads
+                    us to.
+                </p>
+            </details>
+
+            <h3 id="trade-off">The size trade-off</h3>
+            <p>
+                §1.1 closes with the central tension. Call the member of \( \mathcal{F} \) closest to
+                the target function its <strong>best member</strong>. Enlarging the class can only
+                help the best member: if \( \mathcal{F} \subseteq \mathcal{F}' \), the best member of
+                \( \mathcal{F}' \) is at least as good. But finding it from finite, noisy data gets
+                harder. <a href="#ref-3">Shalev-Shwartz &amp; Ben-David (2014)</a> call this the
+                <strong>approximation–estimation trade-off</strong>. The review describes it as related
+                to the <strong>bias–variance trade-off</strong>
+                (<a href="#ref-7">Geman et al. 1992</a>), which splits the average squared error of a
+                learned map into two parts:
+            </p>
+            <ul>
+                <li><strong>bias²</strong>: how far the fit is from the truth, on average over
+                    datasets;</li>
+                <li><strong>variance</strong>: how much the fit changes from one dataset to the
+                    next.</li>
+            </ul>
+            <p>
+                At each input \( x \), with the average \( \mathbb{E} \) taken over datasets, the two parts add
+                up exactly to the squared error:
+                $$ \mathbb{E}\big[(\hat f(x) - f^*(x))^2\big] = \underbrace{\big(\mathbb{E}[\hat f(x)] - f^*(x)\big)^2}_{\text{bias}^2} + \underbrace{\mathbb{E}\big[(\hat f(x) - \mathbb{E}[\hat f(x)])^2\big]}_{\text{variance}}. $$
+                To see it, add and subtract \( \mathbb{E}[\hat f(x)] \) inside the square on the left and
+                expand. The cross term averages to zero, because \( \hat f(x) - \mathbb{E}[\hat f(x)] \)
+                does. Neither part can be seen in a single dataset. Fig. 3 measures both by redrawing the
+                data many times.
+            </p>
+            <figure>
+                <div class="tradeoff-widget" data-tradeoff-widget hidden></div>
+                <img src="../assets/images/blog-math-gdl-01-hypothesis-class.png" alt="Three panels of fitted curves against a dashed true quadratic. Lines all miss the curve in the same way. Cubics follow it with moderate scatter. Quartics follow it with the most scatter, especially near the edges." width="1800" height="690" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> <span data-js-only hidden>The size trade-off, live.
+                    Left: least-squares fits of the chosen degree to 20 random datasets, each a few noisy
+                    samples (red ticks) of the same quadratic (dashed). Right: bias², variance and their
+                    total for every degree. These are computed exactly, since a least-squares fit is
+                    linear in the data. The numbers in the text come from 2,000 simulated datasets and
+                    agree with them to within 0.005. With the defaults (5 points, noise 0.25), lines
+                    miss in the same way every time, quartics scatter the most, and degree 2 has the
+                    smallest total.</span>
+                    <span data-static-only>Three hypothesis classes, each fitted by least
+                    squares to 2,000 independent datasets. Every dataset is five noisy samples (noise
+                    standard deviation 0.25) of the same quadratic (dashed), at the inputs marked in red.
+                    Blue: 20 of the fits. Bias² and variance are averaged over the data range
+                    \( [-1, 1] \). Lines cannot bend, so every fit misses in the same way: large bias,
+                    small variance. Cubics and quartics contain the true quadratic, so their bias
+                    vanishes, but their fits scatter more as the class grows, most of all near the
+                    edges.</span></figcaption>
+            </figure>
+            <p>
+                Adding the two parts, the cubics have the lowest total error (0.042, against 0.253 for
+                lines and 0.067 for quartics), so bigger helps only up to a point. The quartics lose
+                because, with five parameters and five points, every fit passes exactly through the
+                noise. Which class wins depends on how much data and noise there is. Vary both in Fig. 3, or in
+                the <a href="math-gdl-01-sets-maps-playground/">interactive playground</a>, and watch
+                the best degree move.
+            </p>
+
+            <h3 id="gdl">Where geometric deep learning comes in</h3>
+            <p>
+                The usual way to manage this trade-off is to adjust the <em>size</em> of
+                \( \mathcal{F} \). The closing remark of §1.1 points to a different strategy, and it is
+                the central idea of the whole field: restrict \( \mathcal{F} \) using knowledge of the
+                problem's <em>symmetries</em>. If an image's label should not change when the image is
+                shifted, there is no reason to search over maps whose output does change. Keeping only
+                the maps that respect the symmetry gives a smaller class, which makes the search easier
+                when data is scarce.
+            </p>
+            <p>
+                This does throw members out, including non-symmetric maps that may fit the training
+                data well. But suppose the symmetry really holds in the data. Then, under mild
+                conditions on the class and the loss, the best <strong>risk</strong> (expected error on
+                new data) achievable in the smaller class is no worse than in the original one
+                (<a href="#ref-9">Elesedy &amp; Zaidi 2021</a>).
+            </p>
+            <p>
+                Saying precisely what it means for a label not to change under a shift requires groups,
+                group actions, invariance and equivariance. Those are the subject of
+                <a href="math-gdl-02-groups.html">Part 2</a>.
+            </p>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                The ideas of this post, each with its running example.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>In one line</th><th>Example in this post</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Set</td><td>membership, nothing else</td><td>the four stations \( \mathcal{S} \)</td><td>a label set, a batch</td></tr>
+                    <tr><td>Map</td><td>one output for every input</td><td>labelling stations warm or cold</td><td>a trained network</td></tr>
+                    <tr><td>Injective / surjective</td><td>no merging / nothing missed</td><td>16 labellings, none injective into 2 labels</td><td>classifiers merge inputs</td></tr>
+                    <tr><td>Composition</td><td>apply one map, then the next</td><td>a two-layer network</td><td>depth</td></tr>
+                    <tr><td>Cartesian product</td><td>ordered pairs</td><td>4 stations × 2 labels = 8 pairs</td><td>a dataset of \( (x, y) \)</td></tr>
+                    <tr><td>Hypothesis class</td><td>the maps an architecture can reach</td><td>lines, cubics, quartics (Fig. 3)</td><td>choosing an architecture</td></tr>
+                    <tr><td>Non-injective \( \theta \mapsto f_\theta \)</td><td>many weights, one function</td><td>\( 1000! \) unit orders, rescaled units</td><td>model merging</td></tr>
+                    <tr><td>Size trade-off</td><td>bias² falls, variance rises</td><td>cubics win: 0.042 vs 0.253 and 0.067</td><td>model selection</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying into the next parts:
+            </p>
+            <ul>
+                <li><strong>Where does probability properly enter?</strong> Measuring variance in Fig. 3
+                    meant redrawing datasets, so randomness is already in the picture. But this post
+                    never says what is being sampled. The standard answer treats \( \mathcal{D} \) as a
+                    sample from a probability distribution over \( \mathcal{X} \times \mathcal{Y} \). A
+                    map is then judged by its expected loss on fresh samples from the same distribution.
+                    §1.1 doesn't set this up; I want to see where the review does.</li>
+                <li><strong>Is the architecture really the hypothesis class?</strong>
+                    <a href="#ref-8">Zhang et al. (2017)</a> showed that standard image-classification
+                    networks can fit randomly assigned labels, so \( \mathcal{F} \) is enormous. Yet
+                    trained networks generalize. That suggests the optimizer and initialization search a
+                    much smaller <em>effective</em> class than the one the architecture declares.</li>
+            </ul>
+            <p>
+                Next, <a href="math-gdl-02-groups.html">Part 2</a> makes <em>symmetry</em> precise with
+                groups, actions, invariance and equivariance. Its payoff is a counting argument. A
+                dense layer from a 224 × 224 image to another has about 2.5 billion weights. Ask only
+                that shifting the input shifts the output, and the linear layers left are exactly the
+                convolutions.
+            </p>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Fig. 3, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-01-sets-maps.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-01-sets-maps.ipynb</code></a>
+                (NumPy and Matplotlib; runs in seconds). Each demo ends with a short exercise, such as
+                adding an unused label to the codomain and predicting which assertion fails.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-01-sets-maps-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser, with controls for the exercises: relabel the
+                stations and change the codomain, rescale a hidden unit, or pick the polynomial degree,
+                noise and sample size behind Fig. 3. The first load can take up to half a minute while
+                Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-01-sets-maps-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-01-sets-maps-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Next: <a href="math-gdl-02-groups.html">Part 2, Groups, Symmetry, and Equivariance</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Sets, maps, and the hypothesis class. <em>Math for GDL</em>,
+                Part 1. https://www.adpham.de/blog/math-gdl-01-sets-maps.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl01,
+  title   = "Sets, Maps, and the Hypothesis Class",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-01-sets-maps.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Bronstein, M. M., Bruna, J., Cohen, T. &amp; Veličković, P.
+                    <a href="https://arxiv.org/abs/2104.13478" target="_blank" rel="noopener noreferrer">“Geometric Deep Learning: Grids, Groups, Graphs, Geodesics, and Gauges.”</a>
+                    arXiv:2104.13478 (2021).</li>
+                <li id="ref-3">Shalev-Shwartz, S. &amp; Ben-David, S. <em>Understanding Machine Learning:
+                    From Theory to Algorithms.</em> Cambridge University Press (2014).</li>
+                <li id="ref-4">Cybenko, G. “Approximation by superpositions of a sigmoidal function.”
+                    <em>Mathematics of Control, Signals, and Systems</em> 2(4), 303–314 (1989).</li>
+                <li id="ref-5">Hornik, K., Stinchcombe, M. &amp; White, H. “Multilayer feedforward networks
+                    are universal approximators.” <em>Neural Networks</em> 2(5), 359–366 (1989).</li>
+                <li id="ref-6">Leshno, M., Lin, V. Y., Pinkus, A. &amp; Schocken, S. “Multilayer feedforward
+                    networks with a nonpolynomial activation function can approximate any function.”
+                    <em>Neural Networks</em> 6(6), 861–867 (1993).</li>
+                <li id="ref-7">Geman, S., Bienenstock, E. &amp; Doursat, R. “Neural networks and the
+                    bias/variance dilemma.” <em>Neural Computation</em> 4(1), 1–58 (1992).</li>
+                <li id="ref-8">Zhang, C., Bengio, S., Hardt, M., Recht, B. &amp; Vinyals, O.
+                    <a href="https://arxiv.org/abs/1611.03530" target="_blank" rel="noopener noreferrer">“Understanding deep learning requires rethinking generalization.”</a>
+                    ICLR (2017).</li>
+                <li id="ref-9">Elesedy, B. &amp; Zaidi, S.
+                    <a href="https://arxiv.org/abs/2102.10333" target="_blank" rel="noopener noreferrer">“Provably strict generalisation benefit for equivariant models.”</a>
+                    <em>Proceedings of the 38th International Conference on Machine Learning</em>, PMLR
+                    139, 2959–2969 (2021).</li>
+                <li id="ref-10">Zaheer, M., Kottur, S., Ravanbakhsh, S., Póczos, B., Salakhutdinov, R. &amp;
+                    Smola, A. <a href="https://arxiv.org/abs/1703.06114" target="_blank" rel="noopener noreferrer">“Deep Sets.”</a>
+                    <em>Advances in Neural Information Processing Systems 30</em>, 3391–3401 (2017).</li>
+                <li id="ref-11">Qi, C. R., Su, H., Mo, K. &amp; Guibas, L. J.
+                    <a href="https://arxiv.org/abs/1612.00593" target="_blank" rel="noopener noreferrer">“PointNet: Deep learning on point sets for 3D classification and segmentation.”</a>
+                    CVPR (2017).</li>
+                <li id="ref-12">Dinh, L., Sohl-Dickstein, J. &amp; Bengio, S.
+                    <a href="https://arxiv.org/abs/1605.08803" target="_blank" rel="noopener noreferrer">“Density estimation using Real NVP.”</a>
+                    ICLR (2017).</li>
+                <li id="ref-13">Ainsworth, S. K., Hayase, J. &amp; Srinivasa, S.
+                    <a href="https://arxiv.org/abs/2209.04836" target="_blank" rel="noopener noreferrer">“Git Re-Basin: Merging models modulo permutation symmetries.”</a>
+                    ICLR (2023).</li>
+                <li id="ref-14">Entezari, R., Sedghi, H., Saukh, O. &amp; Neyshabur, B.
+                    <a href="https://arxiv.org/abs/2110.06296" target="_blank" rel="noopener noreferrer">“The role of permutation invariance in linear mode connectivity of neural networks.”</a>
+                    ICLR (2022).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/js/math-gdl-01-tradeoff-widget.js"></script>
+</body>
+
+</html>

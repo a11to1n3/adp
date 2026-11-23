@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Length, Distance, and Angle | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 3: vector spaces, tensors, norms, metrics and inner products from Mathematical Foundations of Geometric Deep Learning, starting from a puzzle about why an image is far from a shifted copy of itself.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, Part 3 of 8. Plan and conventions: see the comment at
+    the top of math-gdl-01-sets-maps.html.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0), §1.3 and §2.
+    Checks and figures: scripts/run_math_gdl_03_demos.py; the notebook
+            math-gdl-03-spaces.ipynb is generated from it by
+            scripts/make_math_gdl_03_notebook.py.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Length, Distance, and Angle</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 3</span>
+                <time datetime="2026-11-19">November 19, 2026</time>
+                <span>Reading time: 23 min</span>
+                <span>Prerequisites: Parts 1 and 2</span>
+            </div>
+            <p class="article-deck">
+                Part 3 of Math for GDL: vector spaces, tensors, norms, metrics and inner products, the
+                structures that let a model say how long, how far and how similar, with every claim
+                checked in NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                Which of the images in Fig. 1 is closest to the original F? Measure it the standard
+                way, as the Euclidean distance between two arrays of 1,024 pixel values. The E comes
+                first, then the P, then the L, then a blank image. The same F, moved three pixels to the
+                right, comes last.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-03-pixel-distance.png" alt="Six 32 by 32 images: the letter F, then E at distance 4.98, P at 5.29, L at 6.12, a blank image at 7.55, and the same F moved three pixels to the right at distance 8.32, the largest." width="1950" height="510" loading="lazy" decoding="async">
+                <div class="pixel-puzzle" data-pixel-puzzle hidden></div>
+                <figcaption><strong>Fig. 1.</strong> Euclidean distance from the original F to each of
+                    the other images, computed on the raw 32 × 32 pixel arrays, closest first. The F
+                    moved three pixels to the right (red) is farther from the original than every other
+                    image, including a blank one.
+                    <span data-js-only hidden>Drag the red F, or use the sliders, to move it. Then
+                    switch to <em>best match over shifts</em>, the distance this post builds towards.</span>
+                    <span data-static-only>To move the F or pick other letters, open the
+                    <a href="math-gdl-03-spaces-playground/">interactive playground</a>.</span></figcaption>
+            </figure>
+            <p>
+                The arithmetic is right. The surprise comes from an earlier choice: which notion of
+                distance to use. Pixel distance treats each of the 1,024 pixels as an
+                unrelated number. Shuffle the pixels of every image in the same way, and not a single
+                distance changes. So this distance has no way to see that the F moved. It doesn't know that pixels have
+                neighbours.
+            </p>
+            <p>
+                This post builds the structures that make <em>close</em> mean something.
+                <em>Vector spaces</em> let us add and scale. <em>Norms</em> measure length,
+                <em>metrics</em> measure distance, and <em>inner products</em> measure angle. Each one is
+                a choice, and each choice decides what a model can see. By the end, the puzzle has two
+                answers: why the F is far from itself, and a distance under which it isn't.
+            </p>
+            <p>
+                This is Part 3 of <em>Math for GDL</em>, which works through a review paper by
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, called <em>the
+                review</em> below, one section at a time. So far the series has added two layers to a
+                bare set. <a href="math-gdl-01-sets-maps.html">Part 1</a> had sets and maps: enough to
+                define a hypothesis class, but with no way to say that two elements are close.
+                <a href="math-gdl-02-groups.html">Part 2</a> added symmetry: groups, their actions, and
+                maps that respect them. Neither can measure how far apart two images are, which is what
+                the puzzle is about. This part, covering §1.3 and §2, adds that measurement, in four
+                steps. Fig. 2 shows where each step sits on the map of the series so far.
+            </p>
+            <figure>
+                <div class="figure-scroll" tabindex="0" aria-label="Fig. 2, scrolls sideways on small screens"><svg viewBox="0 0 720 500" role="img" aria-labelledby="fig2-title" style="color: var(--color-ink); font-family: inherit; font-size: 18px;">
+                    <title id="fig2-title">A map of structures on a set. Inside a dashed box labelled sets, from Part 1, are three regions. The left region is metric spaces, which have a distance; examples only there are distance along the Earth between stations, the Hausdorff distance between point clouds, and shift orbits of images. A dotted region labelled groups, from Part 2, contains the whole vector space region; groups that are not vector spaces, such as C4 and the permutations S n, sit in its lower strip. The vector space region, which can add and scale, has examples R n, functions on a set, tensors, and the positive numbers with multiplication as addition. Where metric spaces and vector spaces overlap sit vector spaces that also have a metric; one example, R n with the sum of square roots of coordinate differences, has a metric but no norm. Inside the overlap is a box for normed spaces, which have a length, with examples L1, L-infinity and L-p for p other than 2, and inside that a box for inner product spaces, which have an angle, with examples the dot product, the trace of A times B transpose, and the integral of f times g. A note at the bottom says that groups also act on every region, and the useful actions keep its structure.</title>
+                    <g fill="none" stroke-width="1.5">
+                        <rect x="3" y="3" width="714" height="494" rx="20" stroke-dasharray="6 5" style="stroke: var(--color-muted);"/>
+                        <rect x="14" y="46" width="440" height="340" rx="18" stroke="currentColor"/>
+                        <rect x="170" y="54" width="534" height="394" rx="18" stroke="currentColor" stroke-dasharray="2 5" stroke-width="2"/>
+                        <rect x="186" y="66" width="502" height="314" rx="16" stroke="currentColor" stroke-dasharray="10 4"/>
+                        <rect x="198" y="100" width="248" height="218" rx="14" stroke="currentColor"/>
+                        <rect x="210" y="192" width="224" height="116" rx="12" style="stroke: var(--color-accent);" stroke-width="2"/>
+                    </g>
+                    <text x="22" y="30" style="fill: var(--color-muted);"><tspan font-weight="600">Sets (Part 1):</tspan> the background, before any structure</text>
+                    <g fill="currentColor">
+                        <text x="28" y="72" font-weight="600">Metric spaces</text>
+                        <text x="28" y="92" font-style="italic" font-size="16">distance d(x, y)</text>
+                        <text x="674" y="92" font-weight="600" text-anchor="end">Vector spaces</text>
+                        <text x="674" y="112" font-style="italic" font-size="16" text-anchor="end">add and scale</text>
+                        <text x="210" y="124" font-weight="600">Normed: length</text>
+                        <text x="210" y="144" font-style="italic" font-size="16">‖u‖, d(u, v) = ‖u − v‖</text>
+                        <text x="222" y="216" font-weight="600" style="fill: var(--color-accent);">Inner product: angle</text>
+                        <text x="222" y="236" font-style="italic" font-size="16">⟨u, v⟩, ‖u‖ = √⟨u, u⟩</text>
+                        <text x="184" y="410" font-weight="600">Groups (Part 2)</text>
+                        <text x="184" y="430" font-style="italic" font-size="16">combine and undo</text>
+                    </g>
+                    <g fill="currentColor" font-size="16">
+                        <text x="28" y="140">• km between</text>
+                        <text x="42" y="159">stations</text>
+                        <text x="28" y="200">• Hausdorff</text>
+                        <text x="42" y="219">distance</text>
+                        <text x="28" y="260">• shift orbits</text>
+                        <text x="42" y="279">of images</text>
+                        <text x="210" y="168">• L₁, L∞, Lₚ with p ≠ 2</text>
+                        <text x="222" y="264">• dot product, L₂</text>
+                        <text x="222" y="286">• tr(ABᵀ), ∫ f g</text>
+                        <text x="202" y="342">• ℝⁿ with Σ √|uᵢ − vᵢ|:</text>
+                        <text x="216" y="361">a metric, but no norm</text>
+                        <text x="470" y="156">• ℝⁿ, functions 𝓕(Ω),</text>
+                        <text x="484" y="175">tensors [B, C, H, W]</text>
+                        <text x="470" y="216">• positive numbers</text>
+                        <text x="484" y="235">with ⊕ and ⊙</text>
+                        <text x="470" y="290" style="fill: var(--color-muted);">no length chosen yet</text>
+                        <text x="380" y="410">• C₄, Sₙ: groups that cannot</text>
+                        <text x="394" y="429">be scaled, so not vector spaces</text>
+                    </g>
+                    <text x="22" y="480" font-size="15" style="fill: var(--color-muted);">Groups also <tspan font-weight="600">act</tspan> on every region; the useful actions keep its structure (Fig. 3).</text>
+                </svg></div>
+                <figcaption><strong>Fig. 2.</strong> The series so far in one picture. Every region is a set
+                    (Part 1, dashed) with some structure added. This post adds two kinds that live side by
+                    side: <em>metrics</em> (left), which measure distance, and <em>vector spaces</em>
+                    (right), which add and scale. Groups (Part 2) appear twice. As a structure, they contain
+                    every vector space, because rules 1 to 4 of Definition 1 say that \( (V, +) \) is a
+                    group (dotted). As symmetries, they act on every region (bottom note). A norm needs both
+                    a vector space and a metric, \( d(u, v) = \|u - v\| \), so normed spaces sit in the
+                    overlap, and inner product spaces sit inside those. None of these steps can be
+                    reversed. \( \mathbb{R}^n \) with \( \sum_i \sqrt{|u_i - v_i|} \) has addition and a
+                    metric but no norm behind it. \( L_1 \) is a norm with no inner product. Distance along
+                    the Earth is a metric on a set with no addition at all.</figcaption>
+            </figure>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#vector-spaces">Vectors without arrows</a></li>
+                    <li><a href="#tensors">Tensors and Einstein summation</a></li>
+                    <li><a href="#norms">Norms: length</a></li>
+                    <li><a href="#metrics">Metrics: distance</a></li>
+                    <li><a href="#inner-products">Inner products: angle</a></li>
+                    <li><a href="#high-dimensions">Angles in high dimensions</a></li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( V \), \( \mathbb{F} \)</td><td>A vector space and its field of scalars (here almost always \( \mathbb{R} \))</td></tr>
+                    <tr><td>\( u, v, w \)</td><td>Vectors; \( \alpha, \beta \) are scalars</td></tr>
+                    <tr><td>\( \mathcal{F}(\Omega) \)</td><td>All real-valued functions on a set \( \Omega \)</td></tr>
+                    <tr><td>\( \|u\|_p \)</td><td>The \( L_p \) norm of \( u \); \( \|u\| \) is a norm in general</td></tr>
+                    <tr><td>\( d(x, y) \)</td><td>The distance between \( x \) and \( y \) under a metric \( d \)</td></tr>
+                    <tr><td>\( d_H(A, B) \)</td><td>The Hausdorff distance between two sets of points</td></tr>
+                    <tr><td>\( \langle u, v \rangle \)</td><td>An inner product; on \( \mathbb{R}^n \), the dot product \( u^\top v \)</td></tr>
+                    <tr><td>\( u \perp v \)</td><td>\( u \) and \( v \) are orthogonal: \( \langle u, v \rangle = 0 \)</td></tr>
+                    <tr><td>\( T_{ijk} v^j \)</td><td>Einstein summation: a repeated index is summed over</td></tr>
+                    <tr><td>\( t \)</td><td>One day's temperatures at the four stations: \( t = (18, 12, 15, 9) \)</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="vector-spaces">Vectors without arrows</h2>
+            <p class="skip-note">
+                <em>Already comfortable with linear algebra? Skim to the function-space example and the
+                strange vector space of positive numbers; the rest is a refresher.</em>
+            </p>
+            <p>
+                Introductory courses describe vectors as arrows with a direction and a length, or as
+                arrays of numbers. The review calls both pictures <em>a crime against humanity</em>, and
+                it has a point. An arrow needs a length, which is extra structure (a norm). An array
+                needs a choice of coordinate axes, which is also extra structure (a basis). Underneath
+                both is something simpler. A vector is anything you can add to another vector and
+                multiply by a number, as long as these two operations follow a short list of rules.
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Vector space).</span> A <strong>vector
+                    space</strong> over a field \( \mathbb{F} \) is a set \( V \) with an addition
+                    \( + : V \times V \to V \) and a scalar multiplication
+                    \( \cdot : \mathbb{F} \times V \to V \) such that, for all \( u, v, w \in V \) and
+                    \( \alpha, \beta \in \mathbb{F} \):</p>
+                <ol>
+                    <li>addition is associative: \( u + (v + w) = (u + v) + w \);</li>
+                    <li>addition is commutative: \( u + v = v + u \);</li>
+                    <li>there is a zero vector \( 0 \in V \) with \( u + 0 = u \);</li>
+                    <li>every \( v \) has a negative \( -v \) with \( v + (-v) = 0 \);</li>
+                    <li>\( \alpha \cdot (u + v) = \alpha \cdot u + \alpha \cdot v \);</li>
+                    <li>\( (\alpha + \beta) \cdot v = \alpha \cdot v + \beta \cdot v \);</li>
+                    <li>\( \alpha \cdot (\beta \cdot v) = (\alpha \beta) \cdot v \);</li>
+                    <li>\( 1 \cdot v = v \).</li>
+                </ol>
+            </div>
+            <p>
+                The first four rules say that \( (V, +) \) is an abelian group, in the sense of
+                <a href="math-gdl-02-groups.html">Part 2</a>. The other four say how scaling interacts
+                with adding. The same symbols do double duty: \( + \) adds scalars or vectors, and
+                \( 0 \) is the zero scalar or the zero vector. Context tells them apart.
+            </p>
+            <p>
+                The standard example is \( \mathbb{R}^n \), lists of \( n \) numbers added and scaled
+                entry by entry. Take the four weather stations of Parts 1 and 2: Aachen, Berlin, Cologne
+                and Dresden. One day's readings, \( t = (18, 12, 15, 9) \) in that order, form a vector
+                in \( \mathbb{R}^4 \). The second example
+                in the review is more important for this series. The real-valued functions on a set
+                \( \Omega \),
+                $$ \mathcal{F}(\Omega) = \{ f : \Omega \to \mathbb{R} \}, $$
+                form a vector space when added and scaled point by point:
+                \( (f + g)(x) = f(x) + g(x) \) and \( (\alpha f)(x) = \alpha f(x) \). When \( \Omega \) is the set of four stations, a function on
+                \( \Omega \) assigns a number to each station, which is exactly a temperature reading. So
+                \( \mathcal{F}(\text{stations}) \) and \( \mathbb{R}^4 \) are the same space written two
+                ways. A grayscale image is a function on a grid of pixels, and a signal on a graph is a
+                function on its nodes. Geometric deep learning lives in spaces like these: functions on
+                a domain, added and scaled point by point.
+            </p>
+            <p>
+                The rules are what matter, not what the elements look like. Here is a strange but valid
+                example. Take the positive numbers, and define <em>adding</em> \( u \oplus v \) to mean the
+                product \( uv \), and <em>scaling</em> \( \alpha \odot u \) to mean the power
+                \( u^\alpha \). All eight rules hold. The zero vector is the number 1, since
+                \( u \oplus 1 = u \), and the negative of \( u \) is \( 1/u \). Nothing about this space
+                looks like an arrow, and yet it is a vector space. In fact the logarithm turns it into
+                \( \mathbb{R} \) with ordinary addition.
+            </p>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (Zero and negatives).</span> In any vector
+                    space, \( 0 \cdot v = 0 \) and \( (-1) \cdot v = -v \) for every \( v \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>First, \( 0 \cdot v = (0 + 0) \cdot v = 0 \cdot v + 0 \cdot v \) by rule 6. Adding
+                        \( -(0 \cdot v) \) to both sides leaves \( 0 = 0 \cdot v \). Then:
+                        $$ \begin{aligned} v + (-1) \cdot v &= 1 \cdot v + (-1) \cdot v && \text{; rule 8} \\ &= (1 - 1) \cdot v && \text{; rule 6} \\ &= 0 \cdot v = 0 && \text{; just shown} \end{aligned} $$
+                        So \( (-1) \cdot v \) is a negative of \( v \). A vector has only one negative (the
+                        argument of Part 2's Proposition 1), so \( (-1) \cdot v = -v \). ∎</p>
+                </details>
+            </div>
+            <p>
+                The notebook checks this in the strange example: \( 0 \odot u = u^0 = 1 \) is the zero
+                vector, and \( (-1) \odot u = 1/u \) is the negative. Just as useful are sets that fail.
+                Probability vectors are not a vector space: add two of them and the entries sum to 2.
+                Neither are unit vectors, since \( (1, 0) + (1, 0) \) has length 2. Rotations of 3D space
+                are not one either. You can compose them, but adding two rotation matrices does not give
+                a rotation.
+            </p>
+            <p>
+                What about the array picture? Pick a <em>basis</em>: a list of vectors such that every
+                vector is exactly one combination of them. Each vector then gets coordinates, the
+                weights in that combination. But the coordinates belong to the basis, not to the
+                vector. In the basis made of the columns of
+                $$ B = \tfrac{1}{2} \begin{pmatrix} 1 & 1 & 1 & 1 \\ 1 & -1 & 1 & -1 \\ 1 & 1 & -1 & -1 \\ 1 & -1 & -1 & 1 \end{pmatrix}, $$
+                the readings \( t = (18, 12, 15, 9) \) have coordinates \( (27, 6, 3, 0) \). The first
+                coordinate measures the overall level. The second measures how much warmer the west
+                (Aachen and Cologne) is than the east. Same vector, different array.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Every layer of a neural network turns vectors into
+                vectors. Nearly every trick that mixes data uses addition and scaling, from averaging
+                gradients over a batch to interpolating between two embeddings. Whether those operations
+                <em>mean</em> anything for the data is a separate question. Adding two images pixel by
+                pixel gives a valid vector, but usually not a picture of anything, which is the first
+                hint of the puzzle in Fig. 1.
+            </p>
+
+            <h2 id="tensors">Tensors and Einstein summation</h2>
+            <p class="skip-note">
+                <em>If you already use <code>einsum</code>, skip to <a href="#norms">Norms</a>.</em>
+            </p>
+            <p>
+                In code, data comes as <em>tensors</em>: arrays with any number of indices. A scalar has
+                none, a vector has one, a matrix has two. A batch of color images has four, with shape
+                <code>[B, C, H, W]</code> for batch size, channels, height and width. Arrays of a fixed
+                shape add and scale entry by entry, so they form a vector space. A batch of eight
+                \( 3 \times 32 \times 32 \) images is a single vector in a space of dimension
+                \( 8 \cdot 3 \cdot 32 \cdot 32 = 24{,}576 \).
+            </p>
+            <p>
+                The <em>Einstein summation convention</em> keeps formulas with many indices short: an
+                index that appears twice in a product is summed over. The dot product is \( u_i v^i \),
+                and a matrix times a vector is \( M_{ij} v^j \). Take the review's
+                \( 3 \times 2 \times 2 \) example tensor, with entries 1 to 12. Contract it with a
+                vector over its middle index:
+                $$ T_{ijk} v^j = M_{ik}. $$
+                With \( v = (1, 10) \), this gives
+                $$ M = \begin{pmatrix} 31 & 42 \\ 75 & 86 \\ 119 & 130 \end{pmatrix}. $$
+                The result has the two free indices \( i \) and \( k \), so it is a matrix. NumPy's
+                <code>einsum</code> takes this notation literally:
+                <code>np.einsum("ijk,j-&gt;ik", T, v)</code>. A \( 1 \times 1 \) convolution, which mixes
+                channels at every pixel, is one line, <code>np.einsum("oc,bchw-&gt;bohw", W, X)</code>:
+                sum over the input channel \( c \), keep everything else.
+            </p>
+            <details class="aside">
+                <summary>Aside: what mathematicians mean by tensor</summary>
+                <p>
+                    In deep learning, <em>tensor</em> means a multi-dimensional array, and that is how the
+                    review uses it. In mathematics and physics, a tensor is a multilinear map. An array is
+                    only its coordinates in some basis, and those coordinates change in a definite way
+                    when the basis changes. The upper and lower indices in \( u_i v^i \) come from that
+                    tradition, where they separate two kinds of objects. In NumPy, and in this series,
+                    the position of an index carries no meaning.
+                </p>
+            </details>
+
+            <h2 id="norms">Norms: length</h2>
+            <p>
+                A vector space has no notion of size. To ask whether one reading is more extreme than
+                another, or whether a weight vector is large, we need a <em>norm</em>.
+            </p>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Norm).</span> A <strong>norm</strong> on
+                    a real vector space \( V \) is a function \( \|\cdot\| : V \to \mathbb{R} \) such that,
+                    for all \( u, v \in V \) and \( \alpha \in \mathbb{R} \):</p>
+                <ol>
+                    <li>absolute homogeneity: \( \|\alpha u\| = |\alpha|\, \|u\| \);</li>
+                    <li>triangle inequality: \( \|u + v\| \le \|u\| + \|v\| \);</li>
+                    <li>positive definiteness: \( \|u\| = 0 \) implies \( u = 0 \).</li>
+                </ol>
+                <p>The pair \( (V, \|\cdot\|) \) is a <strong>normed space</strong>.</p>
+            </div>
+            <p>
+                Two familiar facts follow from the rules. With \( \alpha = 0 \), rule 1 gives
+                \( \|0\| = 0 \). And no length is negative: \( 0 = \|u - u\| \le \|u\| + \|-u\| = 2\|u\| \).
+                The main examples on \( \mathbb{R}^n \) are the \( L_p \) norms,
+                $$ \|u\|_p = \Big( \sum_{i=1}^n |u_i|^p \Big)^{1/p}, $$
+                and their limit as \( p \to \infty \), \( \|u\|_\infty = \max_i |u_i| \).
+                Each one measures something different. Take the day's readings minus their mean, the
+                anomaly \( (4.5, -1.5, 1.5, -4.5) \). Its \( L_1 \) norm, 12, is the total deviation
+                across stations. Its \( L_\infty \) norm, 4.5, is the worst single station. Its
+                \( L_2 \) norm, \( \sqrt{45} \approx 6.71 \), lies in between, as it always does:
+                \( \|u\|_\infty \le \|u\|_2 \le \|u\|_1 \).
+            </p>
+            <p>
+                Two small corrections to the review. It calls rule 1 <em>positive homogeneity</em>, a name
+                usually kept for the weaker rule with \( \alpha \ge 0 \). And the \( L_p \) formula is
+                a norm only for \( p \ge 1 \), a condition it leaves out. For
+                \( p = 1/2 \) the triangle inequality fails:
+                \( \|(1, 1)\|_{1/2} = (1 + 1)^2 = 4 \), while \( \|(1, 0)\|_{1/2} + \|(0, 1)\|_{1/2} = 2 \).
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-03-unit-balls.png" alt="Three panels showing unit balls in the plane: a diamond for L1, a circle for L2 and a square for L-infinity. Each is drawn with its image under a 30-degree rotation. The rotated circle coincides with the circle; the rotated diamond and square do not coincide with the originals." width="1800" height="645" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> The unit ball, all vectors of length at most 1, for
+                    three norms on the plane (blue), and the same ball turned by 30° (dashed red). Only
+                    the \( L_2 \) ball is unchanged, so only \( L_2 \) lengths survive every rotation. The
+                    \( L_1 \) diamond and the \( L_\infty \) square come back to themselves only after a
+                    multiple of 90°.</figcaption>
+            </figure>
+            <p>
+                Fig. 3 links norms back to Part 2. A linear map keeps every length exactly when it maps
+                the unit ball onto itself. So the symmetries of a norm are the symmetries of its unit
+                ball, and they form a group. For \( L_2 \) the ball is round, and the group contains
+                every rotation and reflection. For \( L_1 \) the ball is a diamond, and in the plane the
+                group shrinks to the diamond's 8 symmetries: four rotations and four reflections. The
+                notebook checks all 8, and sweeps every whole-degree rotation to find that only 0°, 90°,
+                180° and 270° keep \( L_1 \) lengths. A rotation by
+                45° stretches \( (1, 0) \) to \( L_1 \) length \( \sqrt{2} \). Permutations of the
+                coordinates keep every \( L_p \) norm, which is why relabelling the stations never
+                changes one.
+            </p>
+            <p>
+                Norms extend to functions by turning the sum into an integral:
+                \( \|f\|_p = \big( \int_\Omega |f(x)|^p \, dx \big)^{1/p} \). For example,
+                \( \|\sin\|_2 = \sqrt{\pi} \) on \( [0, 2\pi] \). Read a function as a vector with one
+                coordinate per point of \( \Omega \), and the integral is the natural limit of the sum.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> When a model must not depend on how a molecule is turned,
+                it should only use quantities that rotations leave alone. E(n)-equivariant graph neural
+                networks (<a href="#ref-3">Satorras et al. 2021</a>) feed squared Euclidean distances
+                between atoms into each layer for exactly this reason. An \( L_1 \) distance would change
+                with the molecule's orientation. Norms also regularize. <em>L2 regularization</em> adds the
+                squared \( L_2 \) norm of the weights to the loss, while <em>weight decay</em> shrinks
+                the weights directly at every step. The review says weight decay penalizes the norm, but
+                the penalty is its square. <a href="#ref-4">Loshchilov &amp; Hutter (2019)</a> showed that the two
+                coincide for plain SGD, once the coefficient is rescaled by the learning rate. For Adam
+                they differ, and decoupling them gave the AdamW optimizer.
+            </p>
+
+            <h2 id="metrics">Metrics: distance</h2>
+            <p>
+                A norm measures one vector. A metric measures how far apart two things are, and it needs
+                much less: no addition, no scaling, just a set.
+            </p>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Metric).</span> A <strong>metric</strong>
+                    on a set \( X \) is a function \( d : X \times X \to \mathbb{R} \) such that, for all
+                    \( x, y, z \in X \):</p>
+                <ol>
+                    <li>non-negativity: \( d(x, y) \ge 0 \);</li>
+                    <li>identity of indiscernibles: \( d(x, y) = 0 \) if and only if \( x = y \);</li>
+                    <li>symmetry: \( d(x, y) = d(y, x) \);</li>
+                    <li>triangle inequality: \( d(x, z) \le d(x, y) + d(y, z) \).</li>
+                </ol>
+                <p>The pair \( (X, d) \) is a <strong>metric space</strong>.</p>
+            </div>
+            <p>
+                The review introduces metrics through norms and then remarks that not every metric
+                comes from one. Defining a metric on any set, as above, makes the direction of the
+                relationship clear.
+            </p>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2 (Norms give metrics).</span> If
+                    \( \|\cdot\| \) is a norm on \( V \), then \( d(u, v) = \|u - v\| \) is a metric on
+                    \( V \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Non-negativity holds because norms are non-negative. Next,
+                        \( d(u, v) = 0 \) means \( \|u - v\| = 0 \), so \( u - v = 0 \) and \( u = v \).
+                        Symmetry: \( \|u - v\| = \|(-1)(v - u)\| = |-1|\,\|v - u\| = \|v - u\| \). For the
+                        triangle inequality, write \( u - w = (u - v) + (v - w) \) and apply the norm's
+                        triangle inequality. ∎</p>
+                </details>
+            </div>
+            <p>
+                The converse fails. On \( \mathbb{R}^n \), the review's example
+                \( d(u, v) = \sum_i \sqrt{|u_i - v_i|} \) is a metric. But a metric that comes from a
+                norm must grow in proportion to scale, \( d(\alpha u, \alpha v) = |\alpha|\, d(u, v) \),
+                and doubling both points multiplies this one by \( \sqrt{2} \) instead. A more everyday
+                example needs no vector space at all. Distance along the Earth's surface is a metric on
+                the four stations: Aachen to Cologne is 64 km, Aachen to Dresden is 537 km. Adding
+                Aachen to Berlin means nothing, but the distance between them is well defined. Graphs, coming later in the series, work the same way: on a connected graph, the number
+                of edges on the shortest path between two nodes is a metric.
+            </p>
+            <p>
+                The review also names two relaxations. A <strong>pseudo-metric</strong> drops half of
+                rule 2: distinct points may be at distance 0. A <strong>quasi-metric</strong>, in the
+                review's sense, relaxes the triangle inequality to
+                \( d(x, z) \le C\,(d(x, y) + d(y, z)) \) for some constant \( C \ge 1 \). Squared
+                Euclidean distance, the quantity k-means minimizes, is the standard example. On a line,
+                the points 0, 1 and 2 give \( 4 > 1 + 1 \), so the triangle inequality fails, but it
+                always holds with \( C = 2 \). (The name has two meanings: many other authors use
+                quasi-metric for a distance that need not be symmetric.)
+            </p>
+            <p>
+                Pseudo-metrics answer the puzzle. Pixel distance failed because it compares images
+                position by position. Instead, compare an image with every shifted copy of the other one
+                and keep the best match:
+                $$ d_{\text{shift}}(x, y) = \min_{g \in G} \| x - g \cdot y \|_2. $$
+                Here \( G \) is the group of 2D cyclic shifts from Part 2. A \( 32 \times 32 \) grid
+                has 1,024 of them. Under this distance the moved F is at distance 0 from the original.
+                The E is still 4.69 away, since no shift turns an E into an F.
+            </p>
+            <div class="definition definition--result" id="prop-3">
+                <p><span class="definition-label">Proposition 3 (Orbit distance).</span> Let a finite
+                    group \( G \) act on a normed space \( V \) by linear maps that keep the norm,
+                    \( \|g \cdot u\| = \|u\| \). Then
+                    \( d_G(x, y) = \min_{g \in G} \|x - g \cdot y\| \) is a pseudo-metric, and
+                    \( d_G(x, y) = 0 \) exactly when \( y \) lies in the orbit of \( x \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Taking \( g = e \) gives \( d_G(x, x) = 0 \). Symmetry:
+                        \( \|x - g \cdot y\| = \|g^{-1} \cdot (x - g \cdot y)\| = \|g^{-1} \cdot x - y\| = \|y - g^{-1} \cdot x\| \),
+                        and as \( g \) runs over \( G \), so does \( g^{-1} \). Triangle inequality: pick
+                        \( g \) and \( h \) that achieve \( d_G(x, y) \) and \( d_G(y, z) \). Then
+                        $$ \begin{aligned} d_G(x, z) &\le \|x - gh \cdot z\| && \text{; } gh \in G \\ &\le \|x - g \cdot y\| + \|g \cdot y - g \cdot (h \cdot z)\| && \text{; triangle ineq.} \\ &= \|x - g \cdot y\| + \|g \cdot (y - h \cdot z)\| && \text{; } g \text{ is linear} \\ &= d_G(x, y) + d_G(y, z) && \text{; } g \text{ keeps norms} \end{aligned} $$
+                        Finally,
+                        the minimum over a finite set is attained, so \( d_G(x, y) = 0 \) means
+                        \( x = g \cdot y \) for some \( g \), and then \( y = g^{-1} \cdot x \) is in the
+                        orbit of \( x \). Conversely, if \( y = h \cdot x \), then
+                        \( d_G(x, y) \le \|x - h^{-1} \cdot y\| = 0 \). ∎</p>
+                </details>
+            </div>
+            <p>
+                Shifts move pixels around without changing their values, so they keep the Euclidean
+                norm, and Proposition 3 applies. The orbit distance is not a metric on images, because
+                distinct images in one orbit sit at distance 0. It is a metric on the orbits
+                themselves, since replacing \( x \) by any \( h \cdot x \) leaves every \( d_G(x, y) \)
+                unchanged. That is the geometric view of invariance from Part 2: decide which
+                differences don't matter, then measure distance between the classes that are left.
+            </p>
+            <p>
+                One more distance from the review compares sets of points, such as two scans of the same
+                object.
+            </p>
+            <div class="definition" id="def-4">
+                <p><span class="definition-label">Definition 4 (Hausdorff distance).</span> For non-empty
+                    subsets \( A, B \) of a metric space \( (X, d) \),
+                    $$ d_H(A, B) = \max\Big\{ \sup_{a \in A} \inf_{b \in B} d(a, b),\; \sup_{b \in B} \inf_{a \in A} d(a, b) \Big\}. $$</p>
+            </div>
+            <p>
+                In words: find the point of either set that lies farthest from the other set, and report
+                that distance. For finite point clouds, sup and inf are max and min, and \( d_H \) is
+                always a metric. For infinite sets it is a metric on the closed and bounded ones. (The review asks
+                only for closed sets, but two unbounded sets can be infinitely far apart.) Since \( d_H \)
+                only sees sets, the order in which points are listed doesn't matter, as with the sets of
+                Part 1.
+            </p>
+            <p>
+                The Hausdorff distance is also unforgiving. In the notebook, two copies of a 50-point cloud that differ by
+                small jitter are about 0.03 apart. Add one stray point and the Hausdorff distance jumps
+                to about 8. The <em>Chamfer distance</em> averages each point's distance to the nearest
+                point of the other set, instead of taking the worst case. It only moves from 0.03 to
+                0.19.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Metrics decide which points a model treats as neighbours.
+                Graph networks for proteins and other molecules often connect each atom to the atoms
+                within a fixed Euclidean radius, or to its \( k \) nearest ones. VQ-VAE
+                (<a href="#ref-6">van den Oord et al. 2017</a>) replaces each encoder output by the
+                nearest entry of a learned codebook, in Euclidean distance. Networks that generate point
+                clouds need a loss that ignores the order of points, and
+                <a href="#ref-5">Fan et al. (2017)</a> trained theirs with the Chamfer distance and the
+                Earth Mover's distance. The puzzle itself is well known in image processing.
+                <a href="#ref-2">Wang et al. (2004)</a> showed that images with the same pixel error can
+                look very different to people, and proposed the SSIM index, which compares local
+                structure instead.
+            </p>
+
+            <h2 id="inner-products">Inner products: angle</h2>
+            <p>
+                A norm says how long a vector is, but not which way it points relative to another. For
+                angles we need one more structure.
+            </p>
+            <div class="definition" id="def-5">
+                <p><span class="definition-label">Definition 5 (Inner product).</span> An <strong>inner
+                    product</strong> on a real vector space \( V \) is a function
+                    \( \langle \cdot, \cdot \rangle : V \times V \to \mathbb{R} \) such that, for all
+                    \( u, v, w \in V \) and \( \alpha \in \mathbb{R} \):</p>
+                <ol>
+                    <li>symmetry: \( \langle u, v \rangle = \langle v, u \rangle \);</li>
+                    <li>linearity: \( \langle \alpha u + w, v \rangle = \alpha \langle u, v \rangle + \langle w, v \rangle \);</li>
+                    <li>positive definiteness: \( \langle u, u \rangle \ge 0 \), with equality only for
+                        \( u = 0 \).</li>
+                </ol>
+                <p>The pair \( (V, \langle \cdot, \cdot \rangle) \) is an <strong>inner product
+                    space</strong>.</p>
+            </div>
+            <p>
+                The review labels rule 3 <em>positive semi-definiteness</em>, but the rule it states,
+                with equality only at zero, is positive definiteness. It also treats complex spaces,
+                where symmetry becomes \( \langle u, v \rangle = \overline{\langle v, u \rangle} \); this
+                post stays real. The examples:
+            </p>
+            <ul>
+                <li>on \( \mathbb{R}^n \), the dot product \( \langle u, v \rangle = \sum_i u_i v_i = u^\top v \);</li>
+                <li>on matrices, \( \langle A, B \rangle = \operatorname{tr}(A B^\top) \), which is the
+                    dot product of the entries, \( \sum_{ij} A_{ij} B_{ij} \);</li>
+                <li>on functions, \( \langle f, g \rangle = \int_\Omega f(x) g(x)\, dx \). On
+                    \( [0, 2\pi] \), \( \sin \) and \( \cos \) are orthogonal, and
+                    \( \langle \sin, \sin \rangle = \pi \), matching \( \|\sin\|_2 = \sqrt{\pi} \).</li>
+            </ul>
+            <p>
+                Every inner product gives a norm, \( \|u\| = \sqrt{\langle u, u \rangle} \), and the
+                dot product gives \( L_2 \). One inequality ties the two together, and it turns up all
+                over analysis.
+            </p>
+            <div class="definition definition--result" id="prop-4">
+                <p><span class="definition-label">Proposition 4 (Cauchy–Schwarz).</span> For all
+                    \( u, v \) in an inner product space,
+                    \( |\langle u, v \rangle| \le \|u\|\, \|v\| \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>If \( v = 0 \), both sides are 0. Otherwise, for every real \( s \),
+                        $$ \begin{aligned} 0 &\le \|u - s v\|^2 && \text{; rule 3} \\ &= \|u\|^2 - 2s \langle u, v \rangle + s^2 \|v\|^2 && \text{; rules 1, 2} \\ &= \|u\|^2 - \frac{\langle u, v \rangle^2}{\|v\|^2} && \text{; take } s = \tfrac{\langle u, v \rangle}{\|v\|^2} \end{aligned} $$
+                        Multiply by \( \|v\|^2 \) and take square roots. ∎</p>
+                </details>
+            </div>
+            <p>
+                Cauchy–Schwarz does two jobs. First, it makes \( \sqrt{\langle u, u \rangle} \) a
+                norm. The hard rule is the triangle inequality, and the proof is one expansion with the
+                cross term in <span style="color: #3b82f6;">blue</span>:
+                $$ \begin{aligned} \|u + v\|^2 &= \|u\|^2 + \textcolor{#3b82f6}{2\langle u, v \rangle} + \|v\|^2 && \text{; linearity, symmetry} \\ &\le \|u\|^2 + \textcolor{#3b82f6}{2\|u\|\,\|v\|} + \|v\|^2 && \text{; Cauchy–Schwarz} \\ &= (\|u\| + \|v\|)^2. \end{aligned} $$
+                Second, it guarantees that
+                $$ \cos \angle(u, v) = \frac{\langle u, v \rangle}{\|u\|\, \|v\|} $$
+                lies between −1 and 1, so it is the cosine of a genuine angle.
+            </p>
+            <p>
+                Two vectors are
+                <strong>orthogonal</strong>, \( u \perp v \), when \( \langle u, v \rangle = 0 \). The
+                stations give a familiar example. Take a second day, \( t' = (16, 13, 14, 12) \), and
+                subtract each day's mean. The cosine of the angle between the two anomalies is 0.983,
+                which is exactly the Pearson correlation between the two days. Correlation is an angle:
+                these anomalies are about 10.7° apart.
+            </p>
+            <p>
+                Not every norm comes from an inner product. A norm comes from one exactly when it
+                satisfies the <em>parallelogram law</em>,
+                $$ 2\|u\|^2 + 2\|v\|^2 = \|u + v\|^2 + \|u - v\|^2. $$
+                This is a theorem of <a href="#ref-7">Jordan &amp; von Neumann (1935)</a>. The inner product is
+                then recovered by the <em>polarization identity</em>,
+                \( \langle u, v \rangle = \tfrac{1}{4} \big( \|u + v\|^2 - \|u - v\|^2 \big) \). Try
+                \( u = (1, 0) \) and \( v = (0, 1) \). For \( L_2 \) both sides are 4. For \( L_1 \) the
+                left side is 4 and the right side is 8. For \( L_\infty \) the right side is 2. So
+                \( L_1 \) and \( L_\infty \) have no angles behind them, and polarization applied to
+                \( L_1 \) produces something that is not even linear.
+            </p>
+            <div class="definition definition--result" id="thm-1">
+                <p><span class="definition-label">Theorem 1 (Pythagoras).</span> If
+                    \( v_1, \ldots, v_n \) are pairwise orthogonal, then
+                    \( \big\| \sum_i v_i \big\|^2 = \sum_i \|v_i\|^2 \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Expand with linearity and symmetry:
+                        $$ \Big\| \sum_i v_i \Big\|^2 = \sum_i \|v_i\|^2 + \underbrace{\textcolor{#e0453a}{2 \sum_{i &lt; j} \langle v_i, v_j \rangle}}_{\text{cross terms}}. $$
+                        Every cross term is 0. ∎</p>
+                </details>
+            </div>
+            <details class="aside">
+                <summary>Aside: a slip in the review about non-orthogonal vectors</summary>
+                <p>
+                    After Theorem 1, the review says that for non-orthogonal vectors the sum of squared
+                    norms is at most the squared norm of the sum. That inequality can go either way. The expansion in the proof shows why: the
+                <span style="color: #e0453a;">cross terms</span> \( \langle v_i, v_j \rangle \) can be
+                positive or negative. With \( v = (1, 2) \), adding \( v \) to itself gives
+                    \( \|2v\|^2 = 20 \), more than \( \|v\|^2 + \|v\|^2 = 10 \). Adding \( v \) and
+                    \( -v \) gives \( \|0\|^2 = 0 \), less than 10. The notebook checks both.
+                </p>
+            </details>
+            <p>
+                The inner product also completes the link to Part 2. The linear maps that keep every
+                inner product are the matrices with \( Q^\top Q = I \), the rotations and reflections,
+                which form the orthogonal group \( O(n) \). Since lengths, distances and angles are all
+                built from the inner product, these maps keep all three. That is why the \( L_2 \) ball
+                in Fig. 3 is round.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> The dot product of two embeddings grows with their
+                lengths, and a length can reflect things other than meaning, such as the overall scale
+                of an activation. Dividing by the lengths leaves the <em>cosine
+                similarity</em>, which only sees direction. It is not an inner product itself (it is
+                not linear), but it is the cosine of the angle that the dot product defines. SimCLR (<a href="#ref-8">Chen et al. 2020</a>) learns image features this
+                way. It pushes the cosine similarity up between two augmented views of the same image,
+                and down between views of different images.
+            </p>
+
+            <h2 id="high-dimensions">Angles in high dimensions</h2>
+            <p>
+                The review ends §2 with a fact about high dimensions that low-dimensional intuition gets
+                wrong. Pick two random directions in a space with many dimensions, and they are almost
+                always nearly orthogonal.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-03-high-dimensions.png" alt="Left: histograms of the angle between two random vectors in 3, 30, 300 and 3,000 dimensions; the spread narrows sharply around 90 degrees as the dimension grows. Right: the largest softmax weight over 10 random keys against the dimension; with raw dot products it climbs from about 0.5 to nearly 1, while with scores divided by the square root of d it stays near 0.32." width="1800" height="660" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 4.</strong> Left: the angle between two random vectors with
+                    independent standard normal entries, in 3 to 3,000 dimensions (20,000 pairs each).
+                    Right: the largest softmax weight when a random query attends to 10 random keys,
+                    averaged over 4,000 queries. Raw dot products (red) concentrate almost all the weight
+                    on one key as the dimension grows. Dividing by \( \sqrt{d} \) (blue) keeps it
+                    steady.</figcaption>
+            </figure>
+            <p>
+                The cosine between two random vectors is a sum of \( d \) small independent terms,
+                divided by the lengths. Its typical size is \( 1/\sqrt{d} \). The notebook
+                confirms the \( 1/\sqrt{d} \) spread for every dimension in Fig. 4. In 3,000 dimensions,
+                more than 99.9% of random pairs are within 6° of a right angle. Even large collections
+                stay spread out. Draw 10,000 random directions in 1,000 dimensions, ten times more
+                vectors than dimensions, and all of the roughly 50 million pairs are at least 78° apart.
+                More than 99% are within 5° of a right angle.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Two places in deep learning depend on this. The first is
+                attention. A Transformer scores a query \( q \) against a key \( k \) with
+                \( q \cdot k / \sqrt{d} \). <a href="#ref-9">Vaswani et al. (2017)</a> explain the
+                factor. Suppose the entries of \( q \) and \( k \) are independent, with mean 0 and
+                variance 1. Then
+                $$ \begin{aligned} \operatorname{Var}(q \cdot k) &= \sum_{i=1}^{d} \operatorname{Var}(q_i k_i) && \text{; independent terms} \\ &= \sum_{i=1}^{d} \underbrace{\mathbb{E}[q_i^2]\,\mathbb{E}[k_i^2]}_{=\,1 \cdot 1} = d && \text{; mean 0} \end{aligned} $$
+                so the scores grow like \( \sqrt{d} \). Large scores push the softmax onto a single
+                key, where its gradients are tiny. Dividing by \( \sqrt{d} \) brings the variance back to
+                1 whatever the dimension (Fig. 4, right). The review says the factor reduces sensitivity to
+                vector norm. More precisely, it keeps the typical size of the scores fixed as \( d \)
+                grows.
+            </p>
+            <p>
+                The second is <em>superposition</em>.
+                <a href="#ref-10">Elhage et al. (2022)</a> study small networks that store more features
+                than they have dimensions. This works when features are <em>sparse</em>, rarely active
+                at the same time: each feature gets its own direction, and the network accepts a little
+                interference between directions that are not exactly orthogonal. As the review puts
+                it, high dimensions can be a blessing as well as a curse.
+            </p>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                The four structures side by side, with the running examples from this post.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Structure</th><th>Adds</th><th>Example in this post</th><th>Kept by</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Vector space</td><td>adding, scaling</td><td>readings \( t = (18, 12, 15, 9) \in \mathbb{R}^4 \)</td><td>invertible linear maps</td><td>batches, embeddings, interpolation</td></tr>
+                    <tr><td>Norm</td><td>length</td><td>anomaly: \( L_1 = 12 \), \( L_2 \approx 6.71 \), \( L_\infty = 4.5 \)</td><td>\( L_2 \): all of \( O(n) \); \( L_1 \): 8 maps in the plane</td><td>weight decay, rotation-invariant features</td></tr>
+                    <tr><td>Metric</td><td>distance</td><td>Aachen to Cologne, 64 km</td><td>isometries</td><td>neighbour graphs, VQ-VAE, point-cloud losses</td></tr>
+                    <tr><td>Inner product</td><td>angle</td><td>two days' correlation 0.983, about 10.7°</td><td>\( O(n) \)</td><td>cosine similarity, attention</td></tr>
+                    <tr><td>Orbit distance</td><td>distance up to a group</td><td>moved F at 0, E at 4.69</td><td>the group itself</td><td>invariant comparison</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying into the next parts:
+            </p>
+            <ul>
+                <li><strong>What about changes that are not a group?</strong> The orbit distance fixes
+                    shifts because shifts form a group. Handwriting also bends and stretches a little,
+                    and small deformations don't form a group in the same way. How do you build a
+                    distance, or a model, that is stable under them?</li>
+                <li><strong>What happens in infinite dimensions?</strong> Functions on an interval form
+                    a vector space with no finite basis. The review's §5 adds completeness to get Banach
+                    and Hilbert spaces. What goes wrong without it?</li>
+                <li><strong>Should the distance be learned?</strong> A good embedding makes Euclidean
+                    distance meaningful where pixel distance is not. How much of representation learning
+                    is the search for the right metric?</li>
+            </ul>
+            <p>
+                Next, Part 4 turns to §3, vector calculus. It leans on this post more than it might
+                seem. A derivative says how fast a function changes along each direction, but turning
+                it into a gradient <em>vector</em> needs an inner product. Change the inner product, and
+                the gradient points somewhere else.
+            </p>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Figs. 1, 3 and 4, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-03-spaces.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-03-spaces.ipynb</code></a>
+                (NumPy and Matplotlib; runs in seconds). Each demo ends with a short exercise, such as
+                giving the positive numbers ordinary addition and finding which vector-space rule
+                breaks.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-03-spaces-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser and adds controls for the exercises. You can
+                move the letter in Fig. 1, rotate the unit balls of different norms, test the
+                parallelogram law, or watch random vectors become orthogonal as the dimension grows.
+                The first load can take up to half a minute while Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-03-spaces-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-03-spaces-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Previous: <a href="math-gdl-02-groups.html">Part 2, Groups, Symmetry, and
+                Equivariance</a>.
+            
+                Next: <a href="math-gdl-04-calculus.html">Part 4, Slope, Flow, and Smoothness</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Length, distance, and angle. <em>Math for GDL</em>, Part 3.
+                https://www.adpham.de/blog/math-gdl-03-spaces.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl03,
+  title   = "Length, Distance, and Angle",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-03-spaces.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Wang, Z., Bovik, A. C., Sheikh, H. R. &amp; Simoncelli, E. P.
+                    “Image quality assessment: From error visibility to structural similarity.”
+                    <em>IEEE Transactions on Image Processing</em> 13(4), 600–612 (2004).</li>
+                <li id="ref-3">Satorras, V. G., Hoogeboom, E. &amp; Welling, M.
+                    <a href="https://arxiv.org/abs/2102.09844" target="_blank" rel="noopener noreferrer">“E(n) equivariant graph neural networks.”</a>
+                    <em>Proceedings of the 38th International Conference on Machine Learning</em>, PMLR 139,
+                    9323–9332 (2021).</li>
+                <li id="ref-4">Loshchilov, I. &amp; Hutter, F.
+                    <a href="https://arxiv.org/abs/1711.05101" target="_blank" rel="noopener noreferrer">“Decoupled weight decay regularization.”</a>
+                    <em>International Conference on Learning Representations</em> (2019).</li>
+                <li id="ref-5">Fan, H., Su, H. &amp; Guibas, L. J.
+                    <a href="https://arxiv.org/abs/1612.00603" target="_blank" rel="noopener noreferrer">“A point set generation network for 3D object reconstruction from a single image.”</a>
+                    <em>IEEE Conference on Computer Vision and Pattern Recognition</em>, 605–613 (2017).</li>
+                <li id="ref-6">van den Oord, A., Vinyals, O. &amp; Kavukcuoglu, K.
+                    <a href="https://arxiv.org/abs/1711.00937" target="_blank" rel="noopener noreferrer">“Neural discrete representation learning.”</a>
+                    <em>Advances in Neural Information Processing Systems</em> 30 (2017).</li>
+                <li id="ref-7">Jordan, P. &amp; von Neumann, J. “On inner products in linear, metric
+                    spaces.” <em>Annals of Mathematics</em> 36(3), 719–723 (1935).</li>
+                <li id="ref-8">Chen, T., Kornblith, S., Norouzi, M. &amp; Hinton, G.
+                    <a href="https://arxiv.org/abs/2002.05709" target="_blank" rel="noopener noreferrer">“A simple framework for contrastive learning of visual representations.”</a>
+                    <em>Proceedings of the 37th International Conference on Machine Learning</em>, PMLR 119,
+                    1597–1607 (2020).</li>
+                <li id="ref-9">Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N.,
+                    Kaiser, Ł. &amp; Polosukhin, I.
+                    <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener noreferrer">“Attention is all you need.”</a>
+                    <em>Advances in Neural Information Processing Systems</em> 30 (2017).</li>
+                <li id="ref-10">Elhage, N., Hume, T., Olsson, C., Schiefer, N., et al.
+                    <a href="https://arxiv.org/abs/2209.10652" target="_blank" rel="noopener noreferrer">“Toy models of superposition.”</a>
+                    <em>Transformer Circuits Thread</em> (2022).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/data/math-gdl-03-glyphs.js"></script>
+    <script src="../assets/js/math-gdl-03-pixel-puzzle.js"></script>
+</body>
+
+</html>

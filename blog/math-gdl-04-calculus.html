@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Slope, Flow, and Smoothness | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 4: derivatives, gradients, divergence, the Laplacian and gradient descent from Mathematical Foundations of Geometric Deep Learning, starting from a puzzle about why changing units can slow gradient descent down 8,000-fold.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, Part 4 of 8. Plan and conventions: see the comment at
+    the top of math-gdl-01-sets-maps.html.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0), §3.
+    Checks and figures: scripts/run_math_gdl_04_demos.py; the notebook
+            math-gdl-04-calculus.ipynb is generated from it by
+            scripts/make_math_gdl_04_notebook.py.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Slope, Flow, and Smoothness</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 4</span>
+                <time datetime="2026-11-20">November 20, 2026</time>
+                <span>Reading time: 20 min</span>
+                <span>Prerequisites: Parts 1 to 3</span>
+            </div>
+            <p class="article-deck">
+                Part 4 of Math for GDL: derivatives, gradients, divergence, the Laplacian and gradient
+                descent, and why the direction called <em>downhill</em> depends on a choice you may not
+                know you made. Every claim is checked in NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                Fit a linear model with two inputs by gradient descent, using the best fixed step size.
+                With both inputs measured in metres, it reaches the best fit, to six digits, in 7
+                steps. Now record the second input in centimetres instead. Nothing
+                that matters changes: same data, same model, same best predictions. The second weight
+                just becomes 100 times smaller. Gradient descent now needs 57,001 steps. In
+                millimetres it needs about 5.7 million.
+            </p>
+            <figure>
+                <div class="units-widget" data-units-widget hidden></div>
+                <img src="../assets/images/blog-math-gdl-04-units.png" alt="Two panels. Left: round loss contours around the minimum at weight 1 = 2, weight 2 = -1. The metres path (blue) goes from the start straight to the minimum. The centimetres path (red) bounces between two dashed lines that form a shaded wedge narrowing towards the minimum, reaching step 1,000 a fifth of the way and step 10,000 close to the end. Right: loss above its minimum against step on log-log axes; metres reach the minimum in 7 steps, decimetres in 571, centimetres in 57,001, and centimetres with rescaled coordinates (dashed) in 5." width="1800" height="780" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 1.</strong> Gradient descent on the same least-squares problem,
+                    with the second input recorded in different units.
+                    <span data-static-only>Left: the loss surface, drawn in metres for both runs, so the
+                    bowl is the same. In metres (blue) the first step lands next to the minimum. In
+                    centimetres (red) each step jumps across the bowl in weight 2 and inches along in
+                    weight 1, so the path bounces inside the shaded wedge. Right: the loss above its minimum
+                    falls below \( 10^{-12} \) of its starting value after 7 steps in metres, 571 in
+                    decimetres and 57,001 in centimetres. Rescaling each coordinate by its own curvature
+                    (dashed) brings centimetres back to 5 steps.</span>
+                    <span data-js-only hidden>Left: the loss surface, drawn in metres for every unit, so
+                    the bowl is always the same. Only the steps change. In centimetres each step jumps
+                    across the bowl in weight 2 and inches along in weight 1, so the path bounces inside
+                    the shaded wedge. Right: the loss at each step for every unit. Switch units, or turn
+                    on per-coordinate rescaling, and compare.</span>
+                    </figcaption>
+            </figure>
+            <p>
+                The function being minimised did not change, and neither did its minimum. What changed
+                hides inside the word <em>gradient</em>. The gradient is more than a list of partial
+                derivatives: it is the vector that an <em>inner product</em> assigns to the derivative.
+                Changing units quietly changes the inner product. By the end of this post, that sentence
+                will be a proposition, and 57,001 will come out of a formula.
+            </p>
+            <p>
+                This is Part 4 of <em>Math for GDL</em>. The series works through a review paper by
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, called <em>the
+                review</em> below, one section at a time. Parts
+                <a href="math-gdl-01-sets-maps.html">1</a>, <a href="math-gdl-02-groups.html">2</a> and
+                <a href="math-gdl-03-spaces.html">3</a> built static structure: sets and maps, symmetry,
+                and the length, distance and angle of a vector space. This part covers §3, and things
+                start to move. Calculus asks how a quantity changes when you move a little. Each of its
+                tools leans on a structure from Part 3:
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Tool</th><th>What it measures</th><th>What it needs</th></tr></thead>
+                <tbody>
+                    <tr><td>Limit, continuity</td><td>whether small moves give small changes</td><td>a distance (Part 3, metrics)</td></tr>
+                    <tr><td>Derivative</td><td>the rate of change along a direction</td><td>adding and scaling (vector space) and a norm</td></tr>
+                    <tr><td>Gradient</td><td>the direction of fastest increase</td><td>an inner product</td></tr>
+                    <tr><td>Divergence, Laplacian</td><td>outflow and curvature of a field</td><td>coordinates, volume, and an inner product</td></tr>
+                </tbody>
+            </table></div>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#continuity">Continuity and smoothness</a></li>
+                    <li><a href="#fields">Scalar fields, vector fields, signals</a></li>
+                    <li><a href="#gradient">Derivatives and the gradient</a></li>
+                    <li><a href="#computing">Computing derivatives</a></li>
+                    <li><a href="#integrals">Integrals</a></li>
+                    <li><a href="#divergence">Divergence</a></li>
+                    <li><a href="#laplacian">The Laplacian</a></li>
+                    <li><a href="#descent">Gradient descent</a></li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( f : \mathbb{R}^n \to \mathbb{R} \)</td><td>A scalar field, such as a loss</td></tr>
+                    <tr><td>\( F : \mathbb{R}^n \to \mathbb{R}^m \)</td><td>A vector field; with \( m = n \) it can have a divergence</td></tr>
+                    <tr><td>\( \partial_d f(x) \)</td><td>The directional derivative of \( f \) at \( x \) along \( d \)</td></tr>
+                    <tr><td>\( \nabla f(x) \)</td><td>The gradient: the vector with \( \langle \nabla f(x), d \rangle = \partial_d f(x) \)</td></tr>
+                    <tr><td>\( J_F(x) \)</td><td>The Jacobian: the \( m \times n \) matrix of partial derivatives</td></tr>
+                    <tr><td>\( \operatorname{div} F = \nabla \cdot F \)</td><td>Divergence: \( \sum_i \partial F_i / \partial x_i \)</td></tr>
+                    <tr><td>\( \Delta f \)</td><td>Laplacian: \( \operatorname{div} \nabla f = \sum_i \partial^2 f / \partial x_i^2 \)</td></tr>
+                    <tr><td>\( \nabla^2 f \), \( H \)</td><td>The Hessian: the matrix of second partial derivatives</td></tr>
+                    <tr><td>\( \eta \)</td><td>The learning rate (step size) of gradient descent</td></tr>
+                    <tr><td>\( \kappa \)</td><td>Condition number: largest over smallest curvature of a quadratic</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="continuity">Continuity and smoothness</h2>
+            <p class="skip-note">
+                <em>If limits and \( \mathcal{C}^k \) classes are familiar, skim to the Lipschitz bound
+                for networks at the end of this section.</em>
+            </p>
+            <p>
+                A function is <strong>continuous</strong> at \( x_0 \) if \( f(x) \) gets as close as you
+                like to \( f(x_0) \) once \( x \) is close enough to \( x_0 \). The review's picture is
+                a graph you can draw without lifting your pen. <em>Close enough</em> needs a distance,
+                which is the first reason Part 3 came before this one. Continuity says nothing about how
+                fast \( f \) can change. A stronger condition does.
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Lipschitz continuity).</span> A function
+                    \( f : \mathbb{R}^n \to \mathbb{R}^m \) is <strong>Lipschitz</strong> with constant
+                    \( L \) if \( \|f(x) - f(y)\| \le L\, \|x - y\| \) for all \( x, y \).</p>
+            </div>
+            <p>
+                In words: no slope of \( f \) is steeper than \( L \). The absolute value \( |x| \) is Lipschitz
+                with \( L = 1 \), even though it has a corner at 0. The square root is continuous on
+                \( [0, \infty) \) but not Lipschitz, because its slope \( 1/(2\sqrt{x}) \) grows without
+                bound as \( x \to 0 \).
+            </p>
+            <p>
+                The review's \( \mathcal{C}^k \) classes ask for more: derivatives
+                that exist and are continuous. \( \mathcal{C}^1 \) means the first derivatives do,
+                and \( \mathcal{C}^\infty \) means derivatives of every order do. Being
+                <em>differentiable</em> is weaker than being \( \mathcal{C}^1 \). The function
+                \( x^2 \sin(1/x) \), set to 0 at 0, has a derivative everywhere. Near 0, though, that
+                derivative keeps hitting \( +1 \) and \( -1 \), while \( f'(0) = 0 \). The derivative
+                exists but is not continuous.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> A ReLU network is Lipschitz, and its constant is at most
+                the product of its layers' <em>spectral norms</em>. A matrix's spectral norm is the most it
+                can stretch a vector, \( \max_{\|v\| = 1} \|Wv\| \). ReLU itself is 1-Lipschitz, so each layer
+                multiplies the constant by at most its own stretch. For a random three-layer network in the
+                notebook the bound is 162, while the largest ratio observed over 5,000 pairs of inputs is
+                about 20. The bound holds, but it is loose. Spectral normalization
+                (<a href="#ref-2">Miyato et al. 2018</a>) divides each weight matrix by its spectral norm.
+                That forces the bound to 1, which keeps a GAN's discriminator from changing too sharply.
+            </p>
+
+            <h2 id="fields">Scalar fields, vector fields, signals</h2>
+            <p>
+                A <strong>scalar field</strong> assigns a number to each point, \( f : \mathbb{R}^n \to
+                \mathbb{R} \): the temperature in a room, or a loss as a function of the weights. A
+                <strong>vector field</strong> assigns a vector, \( F : \mathbb{R}^n \to \mathbb{R}^m \):
+                the velocity of a fluid, or the gradient of a loss at every point. The review then
+                generalises the domain. A <strong>signal</strong> is a function from a domain
+                \( \Omega \) to a space of <em>channels</em> \( \mathbb{R}^m \), where \( \Omega \) need not
+                be a vector space at all. This is Part 3's function space \( \mathcal{F}(\Omega) \) with
+                more than one number per point. The four weather stations carry a signal with one channel
+                (temperature). An RGB image is a signal on a pixel grid with three. The features on a
+                graph's nodes are a signal with as many channels as features.
+            </p>
+
+            <h2 id="gradient">Derivatives and the gradient</h2>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Directional derivative).</span> The
+                    <strong>directional derivative</strong> of a scalar field \( f \) at \( x \) along
+                    \( d \in \mathbb{R}^n \) is
+                    $$ \partial_d f(x) = \lim_{\epsilon \to 0} \frac{f(x + \epsilon d) - f(x)}{\epsilon}. $$
+                    The <strong>partial derivatives</strong> \( \partial f / \partial x_i \) are the
+                    directional derivatives along the coordinate axes \( e_i \).</p>
+            </div>
+            <p>
+                For smooth \( f \), the map \( d \mapsto \partial_d f(x) \) is linear: doubling the
+                direction doubles the rate, and the rates along \( d_1 \) and \( d_2 \) add up to the rate
+                along \( d_1 + d_2 \). This linear map is the
+                derivative of \( f \) at \( x \). It turns a <em>direction</em> into a <em>number</em>, so
+                it is not yet a vector in the same space as \( x \). To get a vector you need an inner
+                product. (The review's formula also writes \( \partial_d f \) as
+                \( f_{x_i} \), which is notation for a partial derivative. The two agree only when
+                \( d = e_i \).)
+            </p>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Gradient).</span> Given an inner product
+                    \( \langle \cdot, \cdot \rangle \) on \( \mathbb{R}^n \), the <strong>gradient</strong>
+                    of \( f \) at \( x \) is the unique vector \( \nabla f(x) \) with
+                    $$ \langle \nabla f(x), d \rangle = \partial_d f(x) \quad \text{for every direction } d. $$</p>
+            </div>
+            <p>
+                With the dot product, taking \( d = e_i \) gives \( (\nabla f)_i = \partial f / \partial
+                x_i \), the familiar list of partial derivatives. The review defines the gradient this
+                way, but first calls it <em>a linear functional</em>. That name belongs to the derivative,
+                the map from directions to numbers. The gradient is the vector the inner product assigns
+                to it. With another inner product, the same derivative gives a different vector.
+            </p>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (The gradient depends on the inner
+                    product).</span> Let \( \langle u, v \rangle_M = u^\top M v \) for a symmetric
+                    positive definite matrix \( M \), and let \( g \) be the vector of partial derivatives
+                    of \( f \) at \( x \). Then the gradient of \( f \) for this inner product is
+                    \( M^{-1} g \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>We need the vector \( v \) with \( \langle v, d \rangle_M = \partial_d f(x) \) for
+                        all \( d \). Check \( v = M^{-1} g \):
+                        $$ \begin{aligned} \langle M^{-1} g, d \rangle_M &= (M^{-1} g)^\top M d && \text{; definition of } \langle \cdot, \cdot \rangle_M \\ &= g^\top M^{-1} M d && \text{; } M \text{ is symmetric} \\ &= g^\top d = \partial_d f(x) && \text{; dot-product gradient} \end{aligned} $$
+                        It is the only such vector, because \( \langle v - v', d \rangle_M = 0 \) for all
+                        \( d \) forces \( v = v' \). ∎</p>
+                </details>
+            </div>
+            <p>
+                Take the smooth test function \( f(w) = \log(1 + e^{w_1 - 2 w_2}) + \tfrac{1}{2} w_1^2 \)
+                at \( w = (0.3, -0.4) \). With \( M = \operatorname{diag}(1, 9) \), which counts the second
+                coordinate three times as long, the gradient turns by 46°. A change of units is a change
+                of this kind: recording an input in centimetres rescales one coordinate, and the gradient
+                direction moves with it. That is half of the opening puzzle.
+            </p>
+            <p>
+                The other half is the claim, also in the review, that the gradient points in the
+                direction of <em>steepest</em> increase. Steepest among which steps? Among all steps of
+                length 1, and length needs a norm. Fig. 2 shows the answer for the three norms whose unit
+                balls appear in <a href="math-gdl-03-spaces.html#norms">Part 3's Fig. 3</a>.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-04-steepest.png" alt="Three panels. Each shows a unit ball (a circle for L2, a square for L-infinity, a diamond for L1), a grey gradient arrow pointing down and to the right, and a red arrow for the steepest descent step. For L2 the red arrow points exactly opposite the gradient; for L-infinity it points to the corner (-1, 1); for L1 it points along the horizontal axis to (-1, 0)." width="1800" height="645" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 2.</strong> The steepest descent step, the unit step that
+                    lowers \( f \) fastest, for the gradient \( g = (0.8, -0.3) \) (grey) under three
+                    norms. \( L_2 \): straight against the gradient. \( L_\infty \): the corner
+                    \( -\operatorname{sign}(g) \), so every coordinate moves by the same amount.
+                    \( L_1 \): only the coordinate whose partial derivative is largest in absolute value
+                    moves. The notebook
+                    finds each by brute force over the boundary of the ball.</figcaption>
+            </figure>
+            <p>
+                For \( L_2 \), Cauchy–Schwarz from Part 3 shows in one line that the negative gradient wins:
+                \( \langle g, d \rangle \ge -\|g\|\,\|d\| = -\|g\| \), with equality only for
+                \( d = -g/\|g\| \). For the other two norms the minimiser sits at a corner of the ball,
+                and the familiar <em>negative gradient</em> is no longer the steepest step.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Sign-based optimizers such as signSGD
+                (<a href="#ref-3">Bernstein et al. 2018</a>) update every weight by the same amount, against
+                the sign of its partial derivative. That is steepest descent for \( L_\infty \), the
+                middle panel of Fig. 2. Whether plain gradient descent, sign descent or something else is
+                the <em>right</em> downhill depends on which geometry on the weights you trust.
+            </p>
+            <p>
+                Vector fields have derivatives too. For \( F : \mathbb{R}^n \to \mathbb{R}^m \), the
+                derivative is a matrix,
+                the <strong>Jacobian</strong> \( J_F(x) \), with entry \( (i, j) \) equal to
+                \( \partial F_i / \partial x_j \). It is the best linear approximation of \( F \) near
+                \( x \): \( F(x + d) \approx F(x) + J_F(x)\, d \). For a scalar field it is a single row,
+                the transpose of the dot-product gradient.
+            </p>
+
+            <h2 id="computing">Computing derivatives</h2>
+            <p>
+                The review lists three finite-difference approximations of \( f'(x) \): forward
+                \( (f(x+h) - f(x))/h \), backward, and central \( (f(x+h) - f(x-h))/2h \). Taylor's
+                theorem bounds their errors: proportional to \( h \) for forward differences and to
+                \( h^2 \) for central ones. The review discusses only this truncation error, so it is easy to
+                conclude that a smaller \( h \) is always better. On a computer it is not (Fig. 3).
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-04-finite-differences.png" alt="Error of forward and central finite differences for the derivative of sin at 1, against the step size h on log-log axes. Both errors fall as h shrinks from 0.1, the central one faster, then rise again for very small h, forming a V. The forward difference bottoms out near h = 3e-9, the central one near h = 3e-6." width="1650" height="660" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> Error in the derivative of \( \sin \) at 1, against
+                    the step size \( h \). For large \( h \) the truncation error dominates and falls with
+                    slope 1 (forward) or 2 (central). For small \( h \), \( f(x+h) \) and \( f(x) \) agree in
+                    almost every stored digit, their difference is mostly rounding error, and dividing by
+                    a tiny \( h \) magnifies it. The best \( h \) is a few times \( 10^{-9} \) for forward
+                    differences and a few times \( 10^{-6} \) for central ones.</figcaption>
+            </figure>
+            <p>
+                Here forward differences never get below about \( 2 \times 10^{-9} \). Central
+                differences get below \( 10^{-11} \), at a much larger step. At \( h = 10^{-15} \) both are wrong in the
+                second digit. Finite differences are for <em>checking</em> derivatives, which is how the
+                notebook uses them. To compute the gradients of a network, the chain rule does better.
+            </p>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2 (Chain rule).</span> If
+                    \( f : \mathbb{R}^n \to \mathbb{R}^m \) and \( g : \mathbb{R}^m \to \mathbb{R}^p \) are
+                    differentiable, then \( J_{g \circ f}(x) = J_g\big(f(x)\big)\, J_f(x) \).</p>
+            </div>
+            <p>
+                A network is a composition of layers (Part 1), so the Jacobian of the loss with respect
+                to a layer's weights is a product of Jacobians, one per layer. <strong>Backpropagation</strong>
+                evaluates that product from the loss end. The loss is a single number, so the product
+                starts as a row vector. Each step then multiplies that vector by one layer's Jacobian,
+                which is cheap. The notebook does this by hand for a two-layer network and matches all 15 partial
+                derivatives of the first layer against central differences. Central differences needed 2
+                forward passes per weight, 30 in all. For a model with a billion weights that would be two
+                billion passes. Backpropagation needs one pass forward and one back, however many weights
+                there are.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> <a href="#ref-4">Rumelhart et al. (1986)</a> popularised
+                backpropagation for training multi-layer networks. Deep learning frameworks implement it as
+                reverse-mode automatic differentiation. It computes the whole gradient at a small
+                constant multiple of the cost of evaluating the loss, however many weights there are
+                (<a href="#ref-5">Baydin et al. 2018</a>).
+            </p>
+
+            <h2 id="integrals">Integrals</h2>
+            <p class="skip-note">
+                <em>A short refresher; skip to <a href="#divergence">Divergence</a> if you are comfortable
+                with Riemann sums.</em>
+            </p>
+            <p>
+                The integral \( \int_\Omega f \, dV \) adds up \( f \) over a domain. The Riemann
+                integral defines it as a limit of sums over small pieces, and the same sums are one way to
+                compute it. How fast they converge depends on where each piece is sampled. For \( \int_0^1 e^x \, dx \), sums that use
+                the left end of each of \( N \) pieces have error proportional to \( 1/N \) (about
+                \( 0.86/N \)), while sums that use the midpoint have error proportional to \( 1/N^2 \)
+                (about \( 0.072/N^2 \)). Both approach \( e - 1 \), the value the
+                <strong>fundamental theorem of calculus</strong> gives: if \( F' = f \), then
+                \( \int_a^b f \, dx = F(b) - F(a) \). Integrals already appeared in Part 3, in the inner
+                product of functions \( \langle f, g \rangle = \int f g \). The next two sections rely on
+                them.
+            </p>
+
+            <h2 id="divergence">Divergence</h2>
+            <div class="definition" id="def-4">
+                <p><span class="definition-label">Definition 4 (Divergence).</span> The
+                    <strong>divergence</strong> of a vector field \( F = (F_1, \ldots, F_n) :
+                    \mathbb{R}^n \to \mathbb{R}^n \) is the scalar field
+                    $$ \operatorname{div} F = \sum_{i=1}^n \frac{\partial F_i}{\partial x_i} = \nabla \cdot F. $$</p>
+            </div>
+            <p>
+                The review writes the field as \( F : \mathbb{R}^n \to \mathbb{R}^m \), but the sum only
+                makes sense when \( m = n \): each output component is differentiated along its own input
+                direction. Picture \( F \) as the velocity of a fluid. The divergence at a point measures
+                how much fluid leaves a tiny region around it, per unit volume. Positive divergence is a
+                source; negative divergence is a sink.
+            </p>
+            <div class="definition definition--result" id="thm-1">
+                <p><span class="definition-label">Theorem 1 (Divergence theorem).</span> For a bounded
+                    region \( \Omega \subseteq \mathbb{R}^n \) with smooth boundary \( \partial \Omega \),
+                    outward unit normal \( \hat n \), and a \( \mathcal{C}^1 \) field \( F \),
+                    $$ \int_\Omega \operatorname{div} F \, dV = \int_{\partial \Omega} \langle F, \hat n \rangle \, dS. $$</p>
+            </div>
+            <p>
+                In words: what the sources inside produce equals what flows out through the boundary. For
+                \( F = (x^2, xy) \) on the unit square, \( \operatorname{div} F = 2x + x = 3x \), whose
+                integral over the square is \( 3/2 \). On the boundary, fluid leaves through only two edges: the
+                right edge contributes \( \int_0^1 1 \, dy = 1 \) and the top edge \( \int_0^1 x \, dx =
+                1/2 \). Both sides give \( 3/2 \). (The theorem is stated for smooth boundaries, but it also
+                holds with corners like the square's.)
+            </p>
+            <p>
+                The divergence theorem turns the product rule into integration by parts, and that gives
+                the most useful identity in this section. Two linear maps \( T \) and \( T^* \) are
+                <strong>adjoint</strong> when \( \langle T u, v \rangle = \langle u, T^* v \rangle \) for
+                all \( u, v \): the transpose of a matrix, generalised. Gradient and divergence are
+                adjoint, up to a sign and a boundary term.
+            </p>
+            <div class="definition definition--result" id="prop-3">
+                <p><span class="definition-label">Proposition 3 (Gradient and divergence are
+                    adjoint).</span> Let \( \Omega \) be as in
+                    Theorem 1, and let \( f \) and \( F \) be \( \mathcal{C}^1 \). With the inner products \( \langle f, g \rangle = \int_\Omega f g \)
+                    and \( \langle F, G \rangle = \int_\Omega F \cdot G \),
+                    $$ \langle \nabla f, F \rangle = -\langle f, \operatorname{div} F \rangle + \int_{\partial \Omega} f\, \langle F, \hat n \rangle \, dS. $$
+                    In particular \( \langle \nabla f, F \rangle = -\langle f, \operatorname{div} F
+                    \rangle \) whenever \( f = 0 \) or \( \langle F, \hat n \rangle = 0 \) on the
+                    boundary.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Apply the divergence theorem to the field \( f F \):
+                        $$ \begin{aligned} \int_{\partial \Omega} f \langle F, \hat n \rangle \, dS &= \int_\Omega \operatorname{div}(f F) \, dV && \text{; Theorem 1} \\ &= \int_\Omega \sum_i \frac{\partial (f F_i)}{\partial x_i} \, dV && \text{; Definition 4} \\ &= \int_\Omega \big( \nabla f \cdot F + f \operatorname{div} F \big) \, dV && \text{; product rule} \\ &= \langle \nabla f, F \rangle + \langle f, \operatorname{div} F \rangle && \text{; the inner products} \end{aligned} $$
+                        Rearrange. ∎</p>
+                </details>
+            </div>
+            <p>
+                The notebook checks both cases on the unit square. With
+                \( f = \sin(\pi x) \sin(\pi y) \), which vanishes on the boundary, both sides equal
+                \( -0.3468 \) for the field \( F = (x^2 + y, \cos xy) \). With \( f = 1 + x \) they differ by
+                2.2232, which is exactly the boundary term.
+            </p>
+            <details class="aside">
+                <summary>Aside: a slip in the review's integration by parts</summary>
+                <p>
+                    The review's derivation of Proposition 3 writes
+                    \( \int_\Omega \frac{\partial f}{\partial x_i} F_i \, dx = \int_\Omega f F_i \, dx -
+                    \int_\Omega f \frac{\partial F_i}{\partial x_i} \, dx \). The first term on the right
+                    should be \( \int_\Omega \frac{\partial (f F_i)}{\partial x_i} \, dx \), the integral of a
+                    derivative, which is what the divergence theorem turns into a boundary integral. As
+                    written, it has no derivative at all, and the identity is false: take
+                    \( f = 1 \) and \( F_i = 1 \), and the left side is 0 while the right side is the volume
+                    of \( \Omega \). The review's next expression, the boundary integral, is correct.
+                </p>
+            </details>
+
+            <h2 id="laplacian">The Laplacian</h2>
+            <div class="definition" id="def-5">
+                <p><span class="definition-label">Definition 5 (Laplacian).</span> The
+                    <strong>Laplacian</strong> of a scalar field is the divergence of its gradient,
+                    $$ \Delta f = \operatorname{div} \nabla f = \sum_{i=1}^n \frac{\partial^2 f}{\partial x_i^2}. $$</p>
+            </div>
+            <p>
+                The Laplacian at a point compares \( f \) there with its average on a small surrounding
+                sphere. It is at most zero at a local peak, at least zero at a dip, and zero where \( f \)
+                equals that average. Proposition 3 links it to an energy.
+            </p>
+            <div class="definition definition--result" id="prop-4">
+                <p><span class="definition-label">Proposition 4 (Dirichlet energy).</span> If \( f \) is
+                    \( \mathcal{C}^2 \) and \( f = 0 \) on the boundary of \( \Omega \), then
+                    $$ \langle f, \Delta f \rangle = -\langle \nabla f, \nabla f \rangle = -\int_\Omega \|\nabla f\|^2 \le 0. $$
+                    The quantity \( \int_\Omega \|\nabla f\|^2 \) is the <strong>Dirichlet energy</strong>
+                    of \( f \): how much \( f \) varies.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Apply Proposition 3 with \( F = \nabla f \); the boundary term vanishes because
+                        \( f = 0 \) there:
+                        \( \langle \nabla f, \nabla f \rangle = -\langle f, \operatorname{div} \nabla f
+                        \rangle = -\langle f, \Delta f \rangle \). ∎</p>
+                </details>
+            </div>
+            <p>
+                The review states this identity without the minus sign and without the boundary
+                condition. Its version would make
+                \( \langle f, \Delta f \rangle \) a non-negative energy. With \( \Delta = \operatorname{div}
+                \nabla \), as the review defines it, the sign is negative. For
+                \( f = \sin(\pi x) \sin(\pi y) \) on the unit square, \( \langle f, \Delta f \rangle =
+                -\pi^2/2 \approx -4.93 \). The review's margin note mentions the fix that many authors use:
+                define the Laplacian as \( -\operatorname{div} \nabla \), and the identity holds as
+                written. Graph Laplacians, coming in Part 8, use that sign.
+            </p>
+            <div class="definition definition--result" id="thm-2">
+                <p><span class="definition-label">Theorem 2 (Rotation invariance).</span> For every
+                    \( \mathcal{C}^2 \) function \( f \) and every orthogonal matrix \( A \) (a rotation or reflection),
+                    \( \Delta (f \circ A)(x) = (\Delta f)(A x) \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Write \( \Delta f = \operatorname{tr}(\nabla^2 f) \), the trace of the Hessian. Then
+                        $$ \begin{aligned} \Delta (f \circ A)(x) &= \operatorname{tr}\big( A^\top \nabla^2 f(Ax)\, A \big) && \text{; chain rule, twice} \\ &= \operatorname{tr}\big( \nabla^2 f(Ax)\, A A^\top \big) && \text{; } \operatorname{tr}(XY) = \operatorname{tr}(YX) \\ &= \operatorname{tr}\big( \nabla^2 f(Ax) \big) = (\Delta f)(Ax) && \text{; } A A^\top = I \end{aligned} $$
+                        ∎</p>
+                </details>
+            </div>
+            <p>
+                The review calls this invariance: the operator \( \Delta \) looks the same in every
+                rotated coordinate system. In the language of Part 2, the map \( f \mapsto \Delta f \) on
+                signals is equivariant: rotate the input and the output rotates with it,
+                \( \Delta(f \circ A) = (\Delta f) \circ A \).
+            </p>
+            <p>
+                On a pixel grid, the Laplacian becomes the
+                <em>five-point stencil</em>: add the four neighbours, subtract four times the centre, and
+                divide by the squared grid spacing. That stencil is the kernel
+                \( \left(\begin{smallmatrix} 0 & 1 & 0 \\ 1 & -4 & 1 \\ 0 & 1 & 0 \end{smallmatrix}\right) \) from
+                Part 2's Fig. 1, the one that looks the same after a 90° turn. Theorem 2 explains that
+                symmetry: on a grid, quarter-turns are the rotations that survive. With spacing \( 10^{-3} \) the stencil
+                matches the exact Laplacian of a test function to six decimal places.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-04-heat.png" alt="Four images of the letter F under heat flow, at steps 0, 5, 25 and 200: sharp, then blurred, then a faint blob, then nearly uniform grey. A fifth panel plots the Dirichlet energy on a log scale, falling steadily from about 66 to about 0.02 over 200 steps." width="1950" height="480" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 4.</strong> Heat flow,
+                    \( f \leftarrow f + 0.2\, \Delta f \) with the five-point stencil, applied to an image
+                    of an F. Each step moves every pixel towards the average of its neighbours, so edges
+                    blur. The Dirichlet energy (here the sum of squared differences between neighbouring
+                    pixels) falls at every step, from 66.0 to 0.02, while the total brightness stays the
+                    same. With a step above \( 1/4 \) the same update blows
+                    up; the notebook tries 0.26 and 0.3.</figcaption>
+            </figure>
+            <p>
+                <strong>Why ML cares.</strong> Replace the pixel grid by a graph, and the stencil becomes
+                <em>average over your neighbours</em>. Graph convolutional networks
+                (<a href="#ref-6">Kipf &amp; Welling 2017</a>) build each layer on this operation.
+                <a href="#ref-7">Li et al. (2018)</a> showed that a graph convolution is a form of
+                Laplacian smoothing. That explains a known failure, called <em>oversmoothing</em>: stack
+                too many layers and the node features blur together, like the F in Fig. 4.
+            </p>
+
+            <h2 id="descent">Gradient descent</h2>
+            <p>
+                Training treats the loss \( \mathcal{L}(w) \) as a scalar field over the weights and
+                steps against its gradient:
+                $$ w_{t+1} = w_t - \eta \, \nabla \mathcal{L}(w_t). $$
+                The opening puzzle lives in the simplest case, a quadratic loss
+                \( \mathcal{L}(w) = \tfrac{1}{2} w^\top H w \) (least squares is one, after shifting the
+                minimum to 0). Its <strong>Hessian</strong> \( H \) is the matrix of second derivatives. Its
+                <em>eigenvalues</em> are the curvatures along special directions, the
+                <em>eigenvectors</em>. Call the smallest curvature \( \mu \) and the largest
+                \( L \). Their ratio \( \kappa = L / \mu \) is the
+                <strong>condition number</strong>.
+            </p>
+            <div class="definition definition--result" id="prop-5">
+                <p><span class="definition-label">Proposition 5 (Gradient descent on a quadratic).</span>
+                    Gradient descent converges for every starting point if and only if
+                    \( 0 &lt; \eta &lt; 2/L \). The best fixed step, \( \eta = 2/(\mu + L) \), shrinks the
+                    distance to the minimum by a factor of at most
+                    $$ \frac{\kappa - 1}{\kappa + 1} \quad \text{per step}. $$</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Since \( \nabla \mathcal{L}(w) = H w \), each step is
+                        \( w_{t+1} = (I - \eta H) w_t \). Along an eigenvector of \( H \) with eigenvalue
+                        \( \lambda \), this multiplies the coordinate by \( 1 - \eta \lambda \), so every
+                coordinate shrinks exactly when \( |1 - \eta \lambda| &lt; 1 \) for every eigenvalue
+                \( \lambda \) (all lie in \( [\mu, L] \)). For \( \eta &gt; 0 \) that means
+                \( \eta &lt; 2/L \). The worst factor,
+                        \( \max(|1 - \eta \mu|, |1 - \eta L|) \), is smallest when the two are equal:
+                        \( \eta = 2/(\mu + L) \), giving
+                        \( 1 - 2\mu/(\mu + L) = (L - \mu)/(L + \mu) = (\kappa - 1)/(\kappa + 1) \). ∎</p>
+                </details>
+            </div>
+            <p>
+                To shrink the error by a factor of \( 10^6 \), you need about
+                $$ \frac{\ln 10^6}{\ln \frac{\kappa + 1}{\kappa - 1}} \;\approx\; \frac{\kappa}{2} \ln 10^6 \quad \text{steps, for large } \kappa. $$
+                Now the puzzle is arithmetic. Recording an input in centimetres multiplies that column of
+                the data by 100, which multiplies its curvature by \( 100^2 = 10^4 \). In metres the
+                curvatures are nearly equal and \( \kappa \approx 1.26 \): 7 steps. In centimetres
+                \( \kappa \approx 8{,}250 \), and \( (\kappa/2) \ln 10^6 \approx 57{,}000 \). Gradient
+                descent took 57,001 steps.
+            </p>
+            <p>
+                The fix comes from the other half of the puzzle, Proposition 1: use an inner product
+                that matches the units, and the gradient changes with them. Dividing each coordinate of
+                the gradient by its own curvature brings every unit back to 5 steps. That is the gradient
+                for the inner product \( \langle u, v \rangle_D \), where \( D \) is the diagonal of
+                \( H \). Using all of \( H \) is Newton's method, and it needs a single step.
+            </p>
+            <p>
+                There is also a principled way to pick the inner product. The
+                <strong>natural gradient</strong> (<a href="#ref-8">Amari 1998</a>) uses the inner
+                product given by the <em>Fisher information</em> of the model (the average outer
+                product of the gradient of its log-likelihood). That inner product changes along with the
+                parametrization. So for a change of units, natural-gradient steps do not depend on how the
+                weights are measured. For any other smooth reparametrization, they agree to first order.
+                For this least-squares problem the Fisher information is proportional to \( H \). The
+                notebook checks that natural-gradient steps in metres and in centimetres give the same
+                predictions at every step.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> This is one reason inputs are standardized before training.
+                <a href="#ref-9">LeCun et al. (1998)</a> recommend shifting each input to mean zero and
+                scaling inputs to similar variance, so that the curvature along different
+                weights is comparable. Adaptive optimizers rescale each coordinate of the gradient
+                itself, which amounts to a diagonal inner product estimated on the fly. Rescaling coordinates
+                has a limit, though. When inputs are strongly <em>correlated</em>, the loss forms a long, narrow
+                valley that runs diagonally, and no per-coordinate scaling can shorten it. In the notebook, two
+                inputs with correlation near 0.999 still need 12,120 steps after rescaling. That is
+                why LeCun et al. also recommend decorrelating inputs where possible.
+            </p>
+            <p>
+                Stepping back, §3.7 of the review notes that
+                finding global optima of generic high-dimensional functions is NP-hard. It argues that the
+                geometry of the data domain gives extra regularity to exploit. The rest of the
+                series is about that geometry.
+            </p>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                Each tool from this post, with its example.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Tool</th><th>In one line</th><th>Example in this post</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Lipschitz constant</td><td>a bound on every slope</td><td>ReLU net: bound 162, observed 20</td><td>spectral normalization</td></tr>
+                    <tr><td>Gradient</td><td>the vector an inner product assigns to the derivative</td><td>\( M = \operatorname{diag}(1, 9) \) turns it by 46°</td><td>preconditioning, natural gradient</td></tr>
+                    <tr><td>Steepest descent</td><td>depends on the norm</td><td>\( L_\infty \): move every weight by the same amount</td><td>signSGD</td></tr>
+                    <tr><td>Finite differences</td><td>check derivatives; error has a best \( h \)</td><td>\( h \approx 3 \times 10^{-9} \) forward, \( 3 \times 10^{-6} \) central</td><td>gradient checking</td></tr>
+                    <tr><td>Chain rule</td><td>Jacobians multiply</td><td>15 weights matched by hand</td><td>backpropagation</td></tr>
+                    <tr><td>Divergence</td><td>outflow per unit volume</td><td>\( F = (x^2, xy) \): both sides \( 3/2 \)</td><td>minus the adjoint of the gradient</td></tr>
+                    <tr><td>Laplacian</td><td>value against neighbours' average</td><td>heat flow on the F; Part 2's kernel</td><td>graph convolution, oversmoothing</td></tr>
+                    <tr><td>Gradient descent</td><td>\( (\kappa - 1)/(\kappa + 1) \) per step</td><td>metres 7 steps, centimetres 57,001</td><td>input standardization</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying into the next parts:
+            </p>
+            <ul>
+                <li><strong>What replaces the grid?</strong> The five-point stencil needs neighbours
+                    in four fixed directions. On a sphere, a mesh or a graph there is no such grid. What
+                    plays the role of the gradient and the Laplacian there? (§4 and §7 of the
+                    review.)</li>
+                <li><strong>Which inner product on the weights?</strong> The natural gradient picks one
+                    from the model's statistics, at a cost that grows quickly with the number of
+                    weights. How far do cheaper diagonal or block approximations get?</li>
+                <li><strong>Why does gradient descent work at all on non-convex losses?</strong> The
+                    analysis here is for quadratics. Real losses have many minima and saddle points,
+                    yet training usually succeeds.</li>
+            </ul>
+            <p>
+                Next, Part 5 turns to §4.1, §4.2 and §4.4: topology and the manifold hypothesis. Topology drops distances altogether and keeps only the idea of <em>nearness</em>. That turns out
+                to be enough to say when two shapes are the same. It is also enough to ask whether real data
+                lives on a low-dimensional surface.
+            </p>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Figs. 1 to 4, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-04-calculus.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-04-calculus.ipynb</code></a>
+                (NumPy and Matplotlib; runs in seconds). Each demo ends with a short exercise, such as
+                making the two inputs correlated and seeing whether per-coordinate rescaling still
+                rescues gradient descent.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-04-calculus-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser and adds controls for the exercises. The first
+                load can take up to half a minute while Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-04-calculus-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-04-calculus-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Previous: <a href="math-gdl-03-spaces.html">Part 3, Length, Distance, and Angle</a>.
+                Next: <a href="math-gdl-05-topology.html">Part 5, Shape Without Distance</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Slope, flow, and smoothness. <em>Math for GDL</em>, Part 4.
+                https://www.adpham.de/blog/math-gdl-04-calculus.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl04,
+  title   = "Slope, Flow, and Smoothness",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-04-calculus.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Miyato, T., Kataoka, T., Koyama, M. &amp; Yoshida, Y.
+                    <a href="https://arxiv.org/abs/1802.05957" target="_blank" rel="noopener noreferrer">“Spectral normalization for generative adversarial networks.”</a>
+                    <em>International Conference on Learning Representations</em> (2018).</li>
+                <li id="ref-3">Bernstein, J., Wang, Y.-X., Azizzadenesheli, K. &amp; Anandkumar, A.
+                    <a href="https://arxiv.org/abs/1802.04434" target="_blank" rel="noopener noreferrer">“signSGD: Compressed optimisation for non-convex problems.”</a>
+                    <em>Proceedings of the 35th International Conference on Machine Learning</em>, PMLR 80,
+                    560–569 (2018).</li>
+                <li id="ref-4">Rumelhart, D. E., Hinton, G. E. &amp; Williams, R. J. “Learning
+                    representations by back-propagating errors.” <em>Nature</em> 323, 533–536 (1986).</li>
+                <li id="ref-5">Baydin, A. G., Pearlmutter, B. A., Radul, A. A. &amp; Siskind, J. M.
+                    <a href="https://jmlr.org/papers/v18/17-468.html" target="_blank" rel="noopener noreferrer">“Automatic differentiation in machine learning: a survey.”</a>
+                    <em>Journal of Machine Learning Research</em> 18(153), 1–43 (2018).</li>
+                <li id="ref-6">Kipf, T. N. &amp; Welling, M.
+                    <a href="https://arxiv.org/abs/1609.02907" target="_blank" rel="noopener noreferrer">“Semi-supervised classification with graph convolutional networks.”</a>
+                    <em>International Conference on Learning Representations</em> (2017).</li>
+                <li id="ref-7">Li, Q., Han, Z. &amp; Wu, X.-M.
+                    <a href="https://arxiv.org/abs/1801.07606" target="_blank" rel="noopener noreferrer">“Deeper insights into graph convolutional networks for semi-supervised learning.”</a>
+                    <em>Proceedings of the AAAI Conference on Artificial Intelligence</em> 32 (2018).</li>
+                <li id="ref-8">Amari, S. “Natural gradient works efficiently in learning.”
+                    <em>Neural Computation</em> 10(2), 251–276 (1998).</li>
+                <li id="ref-9">LeCun, Y., Bottou, L., Orr, G. B. &amp; Müller, K.-R. “Efficient
+                    BackProp.” In <em>Neural Networks: Tricks of the Trade</em>, Lecture Notes in Computer
+                    Science 1524, Springer (1998).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/data/math-gdl-04-units.js"></script>
+    <script src="../assets/js/math-gdl-04-units-widget.js"></script>
+</body>
+
+</html>

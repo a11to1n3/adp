@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Blur You Cannot Undo | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 7: completeness, Hilbert spaces, operators, the spectral theorem and Fourier analysis from Mathematical Foundations of Geometric Deep Learning, starting from why a blur that loses no information still cannot be undone.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, Part 7 of 8. Plan and conventions: see the comment at
+    the top of math-gdl-01-sets-maps.html.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0), §5 and §6.
+    Checks and figures: scripts/run_math_gdl_07_demos.py; the notebook
+            math-gdl-07-spectral.ipynb is generated from it by
+            scripts/make_math_gdl_07_notebook.py.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>The Blur You Cannot Undo</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 7</span>
+                <time datetime="2026-11-23">November 23, 2026</time>
+                <span>Reading time: 22 min</span>
+                <span>Prerequisites: Parts 2 to 4</span>
+            </div>
+            <p class="article-deck">
+                Part 7 of Math for GDL: completeness, Hilbert spaces, operators, the spectral theorem and
+                Fourier analysis, and why a blur that loses no information still cannot be undone. Every
+                claim is checked in NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                Take a signal on a circle, 256 samples of a step plus a slow wave, and blur it by letting
+                heat flow for a short time, as in <a href="math-gdl-04-calculus.html">Part 4</a>. The blur
+                loses nothing. In Fourier terms it multiplies the coefficient at frequency \( n \) by
+                \( e^{-n^2 t} \). That number is small but never zero, so dividing by the same numbers
+                gives the original back exactly.
+            </p>
+            <p>
+                Now add a little measurement noise, of size \( 10^{-4} \) per sample, against a signal of
+                size about 1. With \( t = 0.002 \) the blurred, noisy signal is 10% off the original. The
+                exact inverse formula, applied to it, gives an answer whose error is \( 9 \times 10^8 \)
+                times the size of the signal. Even with no added noise, blur a little longer,
+                to \( t = 0.005 \), and the rounding errors of double precision alone are enough to wreck
+                the inverse.
+            </p>
+            <p>
+                One small change rescues it: undo only the frequencies up to 58 and throw the rest away.
+                The result is 5.7% off, better than the blurred signal (Fig. 1).
+            </p>
+            <figure>
+                <div class="unblur-widget" data-unblur-widget hidden></div>
+                <img src="../assets/images/blog-math-gdl-07-unblur.png" alt="Left: a signal on a circle made of a step plus a cosine, its blurred and noisy version, and the inverse with frequencies up to 58, which follows the original closely; a note says the exact inverse is off by a factor of 9 times 10 to the 8. Right: sizes of Fourier coefficients on a log scale; the exact inverse's coefficients track the original up to about frequency 58 and then climb to 10 to the 8." width="1950" height="720" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 1.</strong> Un-blurring a signal.
+                    <span data-static-only>Left: the original, the blurred and noisy measurement, and the
+                    inverse that keeps frequencies up to 58. Right: the exact inverse multiplies the
+                    noise at frequency \( n \) by \( e^{n^2 t} \), up to \( 1.7 \times 10^{14} \), and the
+                    high frequencies explode.</span>
+                    <span data-js-only hidden>Change the blur, the noise and the cutoff. The right panel
+                    shows why: the exact inverse multiplies the noise at frequency \( n \) by
+                    \( e^{n^2 t} \).</span>
+                </figcaption>
+            </figure>
+            <p>
+                On a finite grid the damage is bounded: a blur matrix with no zero eigenvalue has an
+                inverse, and the worst amplification is a finite number, here \( 1.7 \times 10^{14} \). But
+                signals are really functions, with infinitely many frequencies. Refine the grid and the
+                blur's eigenvalues \( e^{-n^2 t} \) crowd ever closer to 0, so the amplification grows
+                without bound. The mathematics of that limit is
+                functional analysis. By the end of this post the puzzle will be a one-line theorem: in
+                infinite dimensions, an operator like the blur never has a bounded inverse.
+            </p>
+            <p>
+                This is Part 7 of <em>Math for GDL</em>. The series works through a review paper by
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, called <em>the
+                review</em> below, one section at a time. <a href="math-gdl-03-spaces.html">Part 3</a> put
+                lengths and angles on \( \mathbb{R}^n \), and Part 4 met the Laplacian and heat flow. This
+                part covers §5 and §6. It takes the geometry of Part 3 to spaces of functions, and shows
+                why Fourier's waves are the natural coordinates for anything shift-equivariant:
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>Finite dimensions (Part 3)</th><th>Functions (this part)</th></tr></thead>
+                <tbody>
+                    <tr><td>Vectors</td><td>lists of numbers</td><td>signals, in \( L^2 \)</td></tr>
+                    <tr><td>Coordinates</td><td>components in a basis</td><td>Fourier coefficients</td></tr>
+                    <tr><td>Linear maps</td><td>matrices</td><td>operators: blur, derivative, Laplacian</td></tr>
+                    <tr><td>Diagonalising</td><td>eigenvectors of a symmetric matrix</td><td>the spectral theorem; waves \( e^{inx} \)</td></tr>
+                </tbody>
+            </table></div>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#completeness">Completeness</a></li>
+                    <li><a href="#bases">Orthonormal bases and Fourier coefficients</a></li>
+                    <li><a href="#operators">Operators and functionals</a></li>
+                    <li><a href="#spectral">The spectral theorem</a></li>
+                    <li><a href="#convolution">Why waves: convolutions are diagonal</a></li>
+                    <li><a href="#singular">Singular values and the impossible inverse</a></li>
+                    <li><a href="#heat">The heat equation, solved by Fourier</a></li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( L^2 \)</td><td>Square-integrable functions; on the circle \( [-\pi, \pi) \) unless another interval is named</td></tr>
+                    <tr><td>\( \langle f, g \rangle \)</td><td>\( \frac{1}{2\pi} \int_{-\pi}^{\pi} f(x)\, \overline{g(x)}\, dx \), the inner product used here</td></tr>
+                    <tr><td>\( \hat f_n \)</td><td>The Fourier coefficient \( \langle f, e^{inx} \rangle \), for \( n \in \mathbb{Z} \)</td></tr>
+                    <tr><td>\( A^* \)</td><td>The adjoint of an operator: \( \langle Au, v \rangle = \langle u, A^*v \rangle \)</td></tr>
+                    <tr><td>\( \|A\| \)</td><td>Operator norm: the most \( A \) stretches a unit vector</td></tr>
+                    <tr><td>\( \lambda_n \), \( \sigma_n \)</td><td>Eigenvalues and singular values</td></tr>
+                    <tr><td>\( H_t \)</td><td>Heat flow for time \( t \): \( \widehat{(H_t f)}_n = e^{-n^2 t} \hat f_n \)</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="completeness">Completeness</h2>
+            <p class="skip-note">
+                <em>If you know why \( L^2 \) is defined the way it is, skip to
+                <a href="#bases">orthonormal bases</a>.</em>
+            </p>
+            <p>
+                A sequence that should converge needs somewhere to converge to.
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Cauchy sequence, completeness).</span> A
+                    sequence \( v_1, v_2, \ldots \) in a normed space is <strong>Cauchy</strong> if its terms
+                    get arbitrarily close to each other: for every \( \epsilon &gt; 0 \) there is an \( N \) with
+                    \( \|v_m - v_n\| &lt; \epsilon \) whenever \( m, n &gt; N \). A space is
+                    <strong>complete</strong> if every Cauchy sequence converges to a point of the space. A
+                    complete normed space is a <strong>Banach space</strong>, and a complete inner product
+                    space is a <strong>Hilbert space</strong>.</p>
+            </div>
+            <p>
+                In words: a Cauchy sequence is one whose terms eventually stay within any tolerance of
+                each other. You can tell that without knowing the limit, which is the point: in an
+                incomplete space the limit may not exist.
+            </p>
+            <p>
+                The review's example is the rationals. Newton's method for \( x^2 = 2 \), started at 1, gives
+                \( 1, \tfrac32, \tfrac{17}{12}, \tfrac{577}{408}, \ldots \), all rational. The notebook
+                runs it in exact fractions. The error squares at every step, so the terms crowd together
+                (the gaps fall below \( 10^{-20} \) within six steps), and no term squares to exactly 2.
+                The sequence is Cauchy, and its limit \( \sqrt 2 \) is missing from the rationals.
+            </p>
+            <p>
+                Functions have the same problem. Measure the distance between functions on \( [-1, 1] \)
+                with the \( L^2 \) norm, \( \|f\| = (\int |f|^2)^{1/2} \). The continuous functions
+                \( \tanh(kx) \) form a Cauchy sequence as \( k \) grows, but they close in on the sign
+                function, which jumps at 0 (Fig. 2). In the notebook the distance to the sign function
+                halves each time \( k \) grows fourfold: 0.861, 0.439, 0.220, 0.110, 0.055. So the
+                continuous functions with this norm are not complete. The space
+                \( L^2 \), of functions whose square has a finite integral, is what you get by adding the
+                missing limits, which is why it contains
+                functions with jumps.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-07-cauchy.png" alt="Curves of tanh of k x for k equal to 1, 4, 16, 64 and 256 on the interval from minus 1 to 1, getting steeper and closing in on the sign function, drawn in red, which jumps from minus 1 to 1 at 0." width="1200" height="570" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 2.</strong> Smooth functions \( \tanh(kx) \) closing in on the
+                    sign function in the \( L^2 \) norm. Every term is continuous, the limit is not.</figcaption>
+            </figure>
+            <p>
+                Why care? Training is a limit. Gradient descent produces a sequence of models, and a
+                Fourier series is a sequence of partial sums. Completeness guarantees that when such a
+                sequence settles down, there is a function for it to settle on.
+            </p>
+
+            <h2 id="bases">Orthonormal bases and Fourier coefficients</h2>
+            <p>
+                In \( \mathbb{R}^n \) with an orthonormal basis, perpendicular rulers of length 1, a
+                vector's coordinates are its inner products with the basis vectors. The same works in a Hilbert space, with infinitely many
+                basis vectors.
+            </p>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Orthonormal basis).</span> A set
+                    \( \{e_i\} \) in a Hilbert space \( V \) is <strong>orthonormal</strong> if
+                    \( \langle e_i, e_j \rangle \) is 1 when \( i = j \) and 0 otherwise. It is an
+                    <strong>orthonormal basis</strong> if, in addition, every \( v \in V \) is the limit of
+                    its expansion:
+                    $$ v = \sum_i \langle v, e_i \rangle\, e_i. $$</p>
+            </div>
+            <p>
+                Orthonormality is what makes the coefficients easy, and the review's example breaks it. It
+                takes \( 1 \), \( \sin(10\pi x) \) and \( \cos(\pi x) \) on \( [0, 1] \) as orthonormal basis
+                functions and reads off \( f = 2 + 17\sin(10\pi x) - \cos(\pi x) \) as the vector
+                \( [2, 17, -1] \). But \( \sin(10\pi x) \) and \( \cos(\pi x) \) each have squared norm
+                \( \tfrac12 \), and their inner product is \( \tfrac{1}{11\pi} + \tfrac{1}{9\pi} \approx 0.064 \),
+                not 0. Computing the coefficients with the review's own formula,
+                \( f_k = \langle f, \phi_k \rangle \), gives \( [2, 8.436, 0.593] \). The numbers \( [2, 17, -1] \) are valid coordinates; it is the inner-product formula
+                that fails. The notebook recovers them only after correcting by the matrix of inner
+                products between the basis functions.
+            </p>
+            <p>
+                The basis that does work is Fourier's. On the circle, with
+                \( \langle f, g \rangle = \frac{1}{2\pi} \int f \bar g \), the waves \( e^{inx} = \cos(nx) + i \sin(nx) \) are
+                orthonormal. Each one winds \( n \) times around the circle, and the Fourier coefficient \( \hat f_n = \langle f, e^{inx} \rangle \) measures
+                how much of frequency \( n \) the signal contains. The index must run over all integers,
+                negative ones and 0 included. The review's Fourier series sums only over \( n \ge 1 \),
+                which misses every constant function: a constant has zero inner product with every
+                \( e^{inx} \) for \( n \ge 1 \), so that series would turn it into 0.
+            </p>
+            <div class="definition definition--result" id="thm-1">
+                <p><span class="definition-label">Theorem 1 (Parseval).</span> If \( \{e_i\} \) is an
+                    orthonormal basis, then
+                    \( \langle u, w \rangle = \sum_i \langle u, e_i \rangle\, \overline{\langle w, e_i \rangle} \),
+                    and in particular \( \|u\|^2 = \sum_i |\langle u, e_i \rangle|^2 \).</p>
+            </div>
+            <p>
+                Coefficients carry all the geometry: lengths and angles can be computed from them alone.
+                For sampled signals, the discrete Fourier transform scaled by \( 1/\sqrt{N} \) is the
+                matching map, and the notebook checks that it is unitary, so Parseval holds exactly. A
+                second consequence matters for the opening puzzle. Keeping only the coefficients with
+                \( |n| \le K \) gives the closest signal that uses those frequencies alone: it is the
+                orthogonal projection onto them. The cutoff in Fig. 1 applies this projection to the
+                un-blurred measurement, discarding exactly the frequencies where noise dominates.
+            </p>
+
+            <h2 id="operators">Operators and functionals</h2>
+            <p>
+                Matrices become <strong>operators</strong>: linear maps between spaces of functions. Blur
+                is one, so are differentiation and the Laplacian. In infinite dimensions a new question
+                appears that matrices never raise: how much can the operator stretch a vector? The answer,
+                the most it stretches any vector of length 1, is its operator norm.
+            </p>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Bounded operator).</span> A linear operator
+                    \( A \) between normed spaces is <strong>bounded</strong> if there is a constant \( c \)
+                    with \( \|Au\| \le c\, \|u\| \) for all \( u \). The smallest such \( c \) is its
+                    <strong>operator norm</strong> \( \|A\| \).</p>
+            </div>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (Bounded means continuous).</span> A
+                    linear operator is continuous if and only if it is bounded.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>If \( \|Au\| \le c\|u\| \), then \( \|Au_n - Au\| = \|A(u_n - u)\| \le c\,\|u_n - u\| \to 0 \)
+                        whenever \( u_n \to u \). Conversely, if \( A \) is not bounded, pick \( u_n \) with
+                        \( \|u_n\| = 1 \) and \( \|Au_n\| \ge n \). Then \( u_n / \sqrt n \to 0 \), but
+                        \( \|A(u_n / \sqrt n)\| \ge \sqrt n \) does not go to \( A0 = 0 \). ∎</p>
+                </details>
+            </div>
+            <p>
+                Every matrix is bounded. Differentiation is not: \( \sin(nx) \) has the same norm for
+                every \( n \), but its derivative \( n\cos(nx) \) is \( n \) times larger, and the notebook
+                measures exactly 1, 10 and 100 for \( n = 1, 10, 100 \). So a tiny, fast wiggle in the input
+                can make a huge change in the derivative. Heat flow is bounded, with norm 1: it never
+                increases the size of a signal, and it leaves constants unchanged.
+            </p>
+            <p>
+                A <strong>functional</strong> is a linear map from a space to numbers, and the
+                <strong>dual space</strong> \( V^* \) collects the continuous ones. In a Hilbert space they
+                are nothing new.
+            </p>
+            <div class="definition definition--result" id="thm-2">
+                <p><span class="definition-label">Theorem 2 (Riesz representation).</span> Every continuous
+                    linear functional \( \varphi \) on a Hilbert space is an inner product with a single
+                    vector: there is a unique \( w \) with \( \varphi(v) = \langle v, w \rangle \) for all \( v \)
+                    (<a href="#ref-2">Kreyszig 1978</a>, §3.8).</p>
+            </div>
+            <p>
+                This is <a href="math-gdl-04-calculus.html#gradient">Part 4's</a> gradient in general form.
+                The derivative of a loss is a functional, turning a direction into a rate of change, and
+                the gradient is the vector \( w \) that the inner product assigns to it. Change the inner
+                product and \( w \) changes, which is how the units puzzle of Part 4 arose.
+            </p>
+
+            <h2 id="spectral">The spectral theorem</h2>
+            <p>
+                The <strong>adjoint</strong> \( A^* \) of an operator satisfies
+                \( \langle Au, v \rangle = \langle u, A^*v \rangle \); for a real matrix it is the
+                transpose. Part 4 met one adjoint already: divergence is minus the adjoint of the
+                gradient. An operator with \( A^* = A \) is <strong>self-adjoint</strong>, the analogue of a
+                symmetric matrix. An <strong>eigenfunction</strong> of \( A \) is a nonzero \( v \) with
+                \( Av = \lambda v \): the operator only rescales it.
+            </p>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2 (Self-adjoint operators).</span> The
+                    eigenvalues of a self-adjoint operator are real, and eigenfunctions with different
+                    eigenvalues are orthogonal.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>If \( Av = \lambda v \) with \( v \ne 0 \), then
+                        \( \lambda \langle v, v \rangle = \langle Av, v \rangle = \langle v, Av \rangle = \bar\lambda \langle v, v \rangle \),
+                        so \( \lambda = \bar\lambda \). If also \( Aw = \mu w \) with \( \mu \ne \lambda \), then
+                        \( \lambda \langle v, w \rangle = \langle Av, w \rangle = \langle v, Aw \rangle = \mu \langle v, w \rangle \),
+                        using that \( \mu \) is real, so \( \langle v, w \rangle = 0 \). ∎</p>
+                </details>
+            </div>
+            <p>
+                The notebook confirms both on a random symmetric \( 50 \times 50 \) matrix. To get a whole
+                basis of eigenfunctions in infinite dimensions, one more condition is needed. An operator
+                is <strong>compact</strong> if it is a limit, in operator norm, of operators of finite rank
+                (operators whose outputs fill a finite-dimensional space). Compact operators are the ones that behave most
+                like matrices. (The review defines compactness differently, as turning weak limits into
+                norm limits; on Hilbert spaces the two definitions agree.)
+            </p>
+            <div class="definition definition--result" id="thm-3">
+                <p><span class="definition-label">Theorem 3 (Spectral theorem).</span> A compact
+                    self-adjoint operator on a separable Hilbert space, such as \( L^2 \), has an orthonormal
+                    basis of eigenfunctions (counting those with eigenvalue 0). Its nonzero eigenvalues are real, there are at most
+                    countably many, and if infinitely many, they tend to 0
+                    (<a href="#ref-7">Brezis 2011</a>, Theorem 6.11).</p>
+            </div>
+            <p>
+                Heat flow is the model example. Its eigenfunctions are the waves \( e^{inx} \), its
+                eigenvalues are \( e^{-n^2 t} \), and they shrink to 0 as \( |n| \) grows.
+            </p>
+            <p>
+                The review illustrates Theorem 3 with the Laplacian \( \Delta = d^2/dx^2 \) instead. The Laplacian has the
+                same eigenfunctions, with eigenvalues \( -n^2 \), and it is symmetric, \( \langle \Delta f, g \rangle = \langle f, \Delta g \rangle \), on smooth
+                periodic functions. But it is not compact, not even bounded: its eigenvalues run off to
+                \( -\infty \), not to 0. The theorem applies to heat flow, which is \( e^{t\Delta} \), and to the
+                inverse of the Laplacian on signals with mean zero, whose eigenvalues \( -1/n^2 \) do tend
+                to 0.
+            </p>
+            <p>
+                What the theorem buys is simplicity. Written in its eigenbasis, the operator does nothing
+                but multiply each coordinate by its eigenvalue, like a diagonal matrix. Heat flow, in
+                Fourier coordinates, multiplies coefficient \( n \) by \( e^{-n^2 t} \) and touches nothing
+                else.
+            </p>
+            <details class="aside">
+                <summary>Aside: the review's self-adjointness calculation</summary>
+                <p>
+                    To show \( \langle \Delta f, g \rangle = \langle f, \Delta g \rangle \), the review
+                    integrates by parts correctly once, then tries a second step whose displays lose a
+                    prime. Its final line reads \( \int f' g = \int f g' \), which as written is about first
+                    derivatives and has the wrong sign: one integration by parts on a circle gives
+                    \( \int f' g = -\int f g' \). The Laplacian needs two:
+                    \( \int f'' g = -\int f' g' = \int f g'' \), each step moving one derivative across with
+                    a minus sign and no boundary term, because the functions are periodic. The review also
+                    writes that "eigenfunctions are linear operators". The operator is linear; the
+                    eigenfunctions are just functions.
+                </p>
+            </details>
+
+            <h2 id="convolution">Why waves: convolutions are diagonal</h2>
+            <p>
+                Why are Fourier's waves the eigenfunctions of heat flow, and of the Laplacian? Because
+                both are <em>shift-equivariant</em>: shifting the input shifts the output, exactly like the
+                convolutions of <a href="math-gdl-02-groups.html">Part 2</a>.
+            </p>
+            <div class="definition definition--result" id="prop-3">
+                <p><span class="definition-label">Proposition 3 (The Fourier basis diagonalises every
+                    convolution).</span> Every convolution on the circle, \( (k \star f)(x) =
+                    \frac{1}{2\pi}\int k(x - y) f(y)\, dy \), has every wave \( e^{inx} \) as an eigenfunction,
+                    with eigenvalue \( \hat k_n \), the filter's own Fourier coefficient.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Substitute \( z = x - y \):
+                        $$ \begin{aligned} (k \star e^{in\cdot})(x) &= \frac{1}{2\pi}\int k(x - y)\, e^{iny}\, dy && \text{; definition} \\ &= \frac{1}{2\pi}\int k(z)\, e^{in(x - z)}\, dz && \text{; } z = x - y \text{, periodic} \\ &= \Big(\frac{1}{2\pi}\int k(z)\, e^{-inz}\, dz\Big) e^{inx} = \hat k_n\, e^{inx}. && \end{aligned} $$ ∎</p>
+                </details>
+            </div>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-07-diagonal.png" alt="Two grey-scale matrices of size 48 by 48. Left: a convolution written in the pixel basis, a band of diagonals that wraps around the corners. Right: the same matrix written in the Fourier basis, which is purely diagonal." width="1500" height="720" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> A lopsided convolution on 48 points as a matrix.
+                    Left: in the pixel basis it is a band of diagonals that wraps around. Right: in the
+                    Fourier basis it is diagonal.</figcaption>
+            </figure>
+            <p>
+                In the notebook, a lopsided 256-point convolution written in the Fourier basis has
+                off-diagonal entries no larger than about \( 2 \times 10^{-14} \), and its diagonal is the filter's
+                Fourier transform. The discrete Laplacian, the 1D version of Part 2's five-point kernel,
+                \( [1, -2, 1] \) divided by \( h^2 \), is one such convolution, and its eigenvalue at frequency 3 is \( -8.996 \), close to
+                the continuous \( -9 \). This is why Fourier analysis runs through all of signal
+                processing: convolving is multiplying, one frequency at a time.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> On a graph there are no shifts, but there is a Laplacian.
+                <a href="#ref-3">Bruna et al. (2014)</a> took its eigenvectors as the graph's
+                <em>Fourier basis</em> and defined a graph convolution as a multiplication there.
+                <a href="#ref-4">Defferrard et al. (2016)</a> made it fast and local by using polynomials
+                of the Laplacian instead of its eigenvectors, and the graph convolutional networks of
+                Part 4 simplify this further. Part 8 builds the graph Laplacian.
+            </p>
+
+            <h2 id="singular">Singular values and the impossible inverse</h2>
+            <p>
+                Operators that are not self-adjoint have no orthonormal eigenbasis in general. Compact
+                ones, like matrices, still have a <strong>singular value decomposition</strong>:
+                \( A w = \sum_n \sigma_n \langle w, v_n \rangle u_n \), with orthonormal sets \( \{v_n\} \) and
+                \( \{u_n\} \) and singular values \( \sigma_n \ge 0 \). Eigenvalues say how an operator
+                rescales its special directions; singular values say how much it stretches, in any
+                direction. Picture a matrix sending the unit circle to an ellipse: the singular values
+                are the lengths of the ellipse's semi-axes. A rotation shows the difference: its eigenvalues are \( e^{\pm i\theta} \),
+                complex, while both singular values are 1. (The review calls the case \( \theta = \pi \) a
+                reflection. It is \( -I \), a <em>point</em> reflection, which in the plane is the same as the
+                half-turn rotation, with determinant \( +1 \); it is not a mirror reflection, which has
+                determinant \( -1 \).)
+            </p>
+            <p>
+                An operator is compact exactly when it has such a decomposition with \( \sigma_n \to 0 \).
+                The review adds that the singular values therefore "become zero" after some index, so a
+                compact operator has finite rank. That does not follow: heat flow is compact, and its
+                singular values \( e^{-n^2 t} \) tend to 0 without ever reaching it. Its rank is infinite. The
+                notebook checks the finite version: every one of the 256 grid eigenvalues is positive,
+                and the smallest is below \( 10^{-14} \).
+            </p>
+            <div class="definition definition--result" id="prop-4">
+                <p><span class="definition-label">Proposition 4 (No bounded inverse).</span> On an
+                    infinite-dimensional Hilbert space, a compact operator never has a bounded inverse.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>If only finitely many singular values are nonzero, the operator sends some nonzero
+                        vector to 0 and has no inverse at all. Otherwise take the singular vectors
+                        \( v_n \), which are orthonormal, so \( \|v_n\| = 1 \). The operator sends them to vectors of length \( \sigma_n \to 0 \). An
+                        inverse must send those back to length 1, so it stretches some vectors by
+                        \( 1/\sigma_n \to \infty \): it is not bounded. ∎</p>
+                </details>
+            </div>
+            <p>
+                That is the opening puzzle. Un-blurring multiplies frequency \( n \) by \( e^{n^2 t} \); the
+                inverse exists but is unbounded, so by Proposition 1 it is not continuous, and a tiny
+                change in the measurement can make a huge change in the answer.
+            </p>
+            <p>
+                On the 256-point grid the
+                largest factor is \( e^{128^2 \cdot 0.002} \approx 1.7 \times 10^{14} \), which turns noise of size
+                \( 10^{-4} \) per sample into a relative error of \( 9 \times 10^8 \). Problems where small changes in the
+                data can cause large changes in the answer are called <em>ill-posed</em>, and the standard cure is to replace the unbounded inverse with a bounded
+                approximation (<a href="#ref-5">Engl et al. 1996</a>). The cutoff in Fig. 1 is the
+                simplest one, a <em>truncated singular value decomposition</em>: invert the large singular
+                values, drop the small ones.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-07-cutoff.png" alt="Error after un-blurring against the cutoff frequency K, on a log scale, for noise 10 to the minus 6, 10 to the minus 4 and 10 to the minus 2. Each curve falls, reaches a minimum below the error of the blurred signal at K equal to 75, 58 and 33 respectively, then shoots up past 10 to the 4." width="1350" height="660" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 4.</strong> Error against the cutoff, for three noise levels. Too
+                    low a cutoff throws away the signal; too high lets amplified noise in. The best cutoff
+                    is 75, 58 and 33 as the noise grows from \( 10^{-6} \) to \( 10^{-2} \), the familiar
+                    U-shape of a bias–variance trade-off (Part 1).</figcaption>
+            </figure>
+            <p>
+                <strong>Why ML cares.</strong> The same cutoff appears inside a model.
+                The Fourier Neural Operator of <a href="#ref-6">Li et al. (2021)</a> learns to map one function
+                to another, for example a fluid's state now to its state later. The spectral part of each layer takes a
+                Fourier transform, multiplies the low-frequency coefficients by learned weights, and
+                discards the high frequencies before transforming back; a pointwise linear path runs
+                alongside it.
+            </p>
+
+            <h2 id="heat">The heat equation, solved by Fourier</h2>
+            <p>
+                Fourier invented his series for this equation. Heat on a circle,
+                \( \partial_t f = \Delta f \) with initial temperature \( g \), decouples completely in the
+                Fourier basis: each coefficient obeys its own equation
+                \( \tfrac{d}{dt} \hat f_n = -n^2 \hat f_n \), so
+                $$ f(x, t) = \sum_{n \in \mathbb{Z}} \hat g_n\, e^{-n^2 t}\, e^{inx} = (h_t \star g)(x), \qquad h_t(x) = \sum_{n \in \mathbb{Z}} e^{-n^2 t} e^{inx}. $$
+                The <strong>heat kernel</strong> \( h_t \) is the temperature that spreads from a single hot
+                point. The notebook checks that it is positive with average 1, so heat flow only ever
+                averages, and that Part 4's step-by-step heat flow on the grid matches this Fourier solution to
+                within 0.004 at every point.
+            </p>
+            <details class="aside">
+                <summary>Aside: slips in the review's derivation</summary>
+                <p>
+                    The review states the problem "under Dirichlet boundary conditions" and then, correctly,
+                    that a circle has no boundary at all. Its separation of variables writes
+                    \( X'T - XT' = 0 \) where it needs \( X''T - XT' = 0 \), and then sets the eigenvalue to
+                    \( \lambda = -n^2 \) after writing \( \Delta X = -\lambda X \), which makes it
+                    \( +n^2 \). Its final formula is still right, because it writes \( e^{inx} e^{-n^2 t} \) directly
+                    rather than deriving it from \( \lambda \). Its heat kernel has one more slip,
+                    \( e^{-in(x - y)} \) where \( e^{+in(x - y)} \) belongs; that one is harmless, because
+                    the sum runs over all of \( \mathbb{Z} \) and \( e^{-n^2 t} \) is the same for \( n \) and
+                    \( -n \).
+                </p>
+            </details>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                Each idea from this post, with its example.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>In one line</th><th>Example in this post</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Completeness</td><td>Cauchy sequences have limits</td><td>\( \tanh(kx) \to \operatorname{sign}(x) \)</td><td>limits of training and of series exist</td></tr>
+                    <tr><td>Orthonormal basis</td><td>coordinates are inner products</td><td>the review's basis gives \( [2, 8.436, 0.593] \)</td><td>Fourier and spectral features</td></tr>
+                    <tr><td>Bounded operator</td><td>bounded means continuous</td><td>\( d/dx \) stretches \( \sin(nx) \) by \( n \)</td><td>sensitivity to small input changes</td></tr>
+                    <tr><td>Riesz representation</td><td>functionals are inner products</td><td>the gradient (Part 4)</td><td>preconditioning, natural gradient</td></tr>
+                    <tr><td>Spectral theorem</td><td>compact self-adjoint means eigenbasis</td><td>heat flow: \( e^{inx} \), \( e^{-n^2 t} \)</td><td>PCA, Laplacian eigenmaps</td></tr>
+                    <tr><td>Convolution</td><td>diagonal in the Fourier basis</td><td>off-diagonal \( 2 \times 10^{-14} \)</td><td>spectral graph networks</td></tr>
+                    <tr><td>Singular values</td><td>compact means \( \sigma_n \to 0 \)</td><td>un-blurring needs a cutoff: 58</td><td>Fourier Neural Operator truncation</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying into the next part:
+            </p>
+            <ul>
+                <li><strong>What are the waves of a graph?</strong> A graph has no shifts, but it has a
+                    Laplacian, and its eigenvectors play Fourier's role. What do they look like, and what
+                    does <em>frequency</em> mean on a graph?</li>
+                <li><strong>How should a cutoff be chosen without the answer?</strong> The best cutoff in
+                    Fig. 4 was found by comparing with the original. In practice the original is unknown.
+                    How do regularisation methods pick it from the data alone?</li>
+                <li><strong>Do networks prefer low frequencies?</strong> Truncation keeps the smooth
+                    part of a signal. Do trained networks, left alone, fit low frequencies first?</li>
+            </ul>
+            <p>
+                Next, Part 8 closes the series with §7: graphs. It builds the graph Laplacian, finds its
+                eigenvectors, and uses them as the Fourier basis of a graph, which brings together the
+                symmetry of Part 2, the Laplacian of Part 4 and the spectral theorem of this part.
+            </p>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Figs. 1 to 4, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-07-spectral.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-07-spectral.ipynb</code></a>
+                (NumPy and Matplotlib; runs in a few seconds). Each demo ends with a short exercise,
+                such as finding the best cutoff when the blur time doubles.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-07-spectral-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser and adds controls for the exercises. The first
+                load can take up to half a minute while Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-07-spectral-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-07-spectral-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Previous: <a href="math-gdl-06-manifolds.html">Part 6, Flat Maps of Curved Worlds</a>.
+                Next: <a href="math-gdl-08-graphs.html">Part 8, Graphs a GNN Cannot Tell Apart</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). The blur you cannot undo. <em>Math for GDL</em>, Part 7.
+                https://www.adpham.de/blog/math-gdl-07-spectral.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl07,
+  title   = "The Blur You Cannot Undo",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-07-spectral.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Kreyszig, E. <em>Introductory Functional Analysis with Applications</em>.
+                    Wiley (1978).</li>
+                <li id="ref-3">Bruna, J., Zaremba, W., Szlam, A. &amp; LeCun, Y.
+                    <a href="https://arxiv.org/abs/1312.6203" target="_blank" rel="noopener noreferrer">“Spectral networks and locally connected networks on graphs.”</a>
+                    <em>International Conference on Learning Representations</em> (2014).</li>
+                <li id="ref-4">Defferrard, M., Bresson, X. &amp; Vandergheynst, P.
+                    <a href="https://proceedings.neurips.cc/paper/2016/hash/04df4d434d481c5bb723be1b6df1ee65-Abstract.html" target="_blank" rel="noopener noreferrer">“Convolutional neural networks on graphs with fast localized spectral filtering.”</a>
+                    <em>Advances in Neural Information Processing Systems</em> 29, 3844–3852 (2016).</li>
+                <li id="ref-5">Engl, H. W., Hanke, M. &amp; Neubauer, A. <em>Regularization of Inverse
+                    Problems</em>. Kluwer (1996).</li>
+                <li id="ref-6">Li, Z., Kovachki, N., Azizzadenesheli, K., Liu, B., Bhattacharya, K.,
+                    Stuart, A. &amp; Anandkumar, A.
+                    <a href="https://arxiv.org/abs/2010.08895" target="_blank" rel="noopener noreferrer">“Fourier neural operator for parametric partial differential equations.”</a>
+                    <em>International Conference on Learning Representations</em> (2021).</li>
+                <li id="ref-7">Brezis, H. <em>Functional Analysis, Sobolev Spaces and Partial
+                    Differential Equations</em>. Springer (2011).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/data/math-gdl-07-noise.js"></script>
+    <script src="../assets/js/math-gdl-07-unblur-widget.js"></script>
+</body>
+
+</html>

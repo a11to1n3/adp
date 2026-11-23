@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flat Maps of Curved Worlds | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 6: charts, smooth manifolds, tangent spaces, geodesics, exponential maps, gauges and product manifolds from Mathematical Foundations of Geometric Deep Learning, starting from why there is always somewhere on Earth with no wind.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, Part 6 of 8. Plan and conventions: see the comment at
+    the top of math-gdl-01-sets-maps.html.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0), §4.3.
+    Checks and figures: scripts/run_math_gdl_06_demos.py; the notebook
+            math-gdl-06-manifolds.ipynb is generated from it by
+            scripts/make_math_gdl_06_notebook.py.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Flat Maps of Curved Worlds</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 6</span>
+                <time datetime="2026-11-23">November 23, 2026</time>
+                <span>Reading time: 22 min</span>
+                <span>Prerequisites: Parts 3 to 5</span>
+            </div>
+            <p class="article-deck">
+                Part 6 of Math for GDL: charts, tangent spaces, geodesics, exponential maps, gauges and
+                product manifolds, and why there is always a place on Earth with no wind. Every claim is
+                checked in NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                At this moment, somewhere on Earth, the wind is not blowing at all. That is not a fact
+                about weather. It is a fact about the shape of the Earth. Draw an arrow for the wind at
+                every point of a globe, and let the arrows change smoothly from place to place. However
+                you draw them, at least one point gets no arrow at all.
+            </p>
+            <p>
+                There is more. Around each calm point, follow a small circle and watch the wind turn.
+                At a source, a sink or the eye of a storm it turns once, the same way you walk. At a
+                saddle, where wind blows in from two sides and out to the other two, it turns once the
+                opposite way. Count the first kind as \( +1 \) and the second as \( -1 \). The total is
+                always 2 (Fig. 1). The notebook checks this on 100 random wind fields, which have between 2
+                and 6 calm points each.
+            </p>
+            <figure>
+                <div class="wind-widget" data-wind-widget hidden></div>
+                <img src="../assets/images/blog-math-gdl-06-wind.png" alt="Two views of a globe covered in small wind arrows. Six calm points are marked: four green ones labelled plus one, where the wind swirls or spreads around the point, and two red ones labelled minus one, where it forms a saddle." width="1650" height="810" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 1.</strong> A wind field on a globe and its calm points.
+                    <span data-static-only>This field has six: four with index \( +1 \) (green) and two
+                    saddles with index \( -1 \) (red). The indices add up to 2.</span>
+                    <span data-js-only hidden>Mix three kinds of wind with the sliders and drag the globe
+                    to turn it. Calm points appear, merge and vanish, but their indices always add up
+                    to 2.</span>
+                </figcaption>
+            </figure>
+            <p>
+                The 2 is the Euler characteristic of the sphere from <a href="math-gdl-05-topology.html">Part 5</a>.
+                The puzzle also matters for deep learning. A convolution on an image slides a filter that
+                knows which way is <em>up</em> and which way is <em>right</em>. To slide a filter over a
+                globe, for weather or climate data, you would need a <em>right</em> direction at every
+                point, varying continuously. That direction would be a wind field with no calm point, and
+                the sphere does not allow one. By the end of this post that obstacle will have a name,
+                the choice of <em>gauge</em>, and a standard way around it.
+            </p>
+            <p>
+                This is Part 6 of <em>Math for GDL</em>. The series works through a review paper by
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, called <em>the
+                review</em> below, one section at a time. <a href="math-gdl-04-calculus.html">Part 4</a>
+                did calculus on flat \( \mathbb{R}^n \), and Part 5 studied shape with no distances at all.
+                This part, covering §4.3, puts them together. A <strong>manifold</strong> is a space that
+                looks flat up close, so calculus works on each small piece, while its overall shape can be
+                curved, closed up or full of holes. It comes in layers:
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Layer</th><th>What it adds</th><th>What you can then do</th></tr></thead>
+                <tbody>
+                    <tr><td>Topological manifold</td><td>flat coordinates near every point</td><td>talk about nearby points and dimension</td></tr>
+                    <tr><td>Smooth manifold</td><td>coordinates that agree smoothly</td><td>differentiate: tangent vectors, vector fields</td></tr>
+                    <tr><td>Riemannian manifold</td><td>an inner product on each tangent space</td><td>measure lengths and angles: geodesics, distances, means</td></tr>
+                </tbody>
+            </table></div>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#charts">Charts and atlases</a></li>
+                    <li><a href="#smooth">Smooth manifolds</a></li>
+                    <li><a href="#tangent">Tangent spaces and the calm point</a></li>
+                    <li><a href="#geodesics">Riemannian metrics and geodesics</a></li>
+                    <li><a href="#exp-log">Exponential and logarithmic maps</a></li>
+                    <li><a href="#gauges">Gauges</a></li>
+                    <li><a href="#products">Product manifolds</a></li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( \mathcal{M} \), \( n \)</td><td>A manifold and its dimension</td></tr>
+                    <tr><td>\( (U, \varphi) \)</td><td>A chart: an open set \( U \subseteq \mathcal{M} \) and a homeomorphism \( \varphi \) onto an open subset of \( \mathbb{R}^n \)</td></tr>
+                    <tr><td>\( S^2 \)</td><td>The unit sphere \( \{p \in \mathbb{R}^3 : \|p\| = 1\} \)</td></tr>
+                    <tr><td>\( T_p\mathcal{M} \)</td><td>The tangent space at \( p \): the directions you can move in from \( p \)</td></tr>
+                    <tr><td>\( g_p \)</td><td>The Riemannian metric: an inner product on \( T_p\mathcal{M} \)</td></tr>
+                    <tr><td>\( d(p, q) \)</td><td>Geodesic distance: the infimum of lengths of paths on \( \mathcal{M} \) from \( p \) to \( q \)</td></tr>
+                    <tr><td>\( \exp_p \), \( \log_p \)</td><td>Exponential and logarithmic maps between \( T_p\mathcal{M} \) and \( \mathcal{M} \)</td></tr>
+                    <tr><td>\( \omega_p \)</td><td>A gauge: a choice of coordinates \( \mathbb{R}^n \to T_p\mathcal{M} \)</td></tr>
+                    <tr><td>\( \chi \)</td><td>The Euler characteristic (Part 5)</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="charts">Charts and atlases</h2>
+            <p>
+                A flat map of a region of the Earth is a <em>chart</em>: it gives each point in the region
+                two coordinates, and nearby points get nearby coordinates. No single flat map shows the
+                whole globe without tearing it somewhere, but a book of overlapping maps, an
+                <em>atlas</em>, can. Mathematics borrows both words.
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Manifold).</span> A topological space
+                    \( \mathcal{M} \) is an \( n \)-dimensional <strong>manifold</strong> if every point has an
+                    open neighbourhood \( U \) and a homeomorphism \( \varphi \) from \( U \) onto an open subset
+                    of \( \mathbb{R}^n \). The pair \( (U, \varphi) \) is a <strong>chart</strong>, and a
+                    collection of charts whose domains cover \( \mathcal{M} \) is an <strong>atlas</strong>.
+                    Two further conditions are standard: \( \mathcal{M} \) is Hausdorff (two different points
+                    have disjoint neighbourhoods) and second countable (its topology has a countable basis)
+                    (<a href="#ref-2">Lee 2013</a>, ch. 1).</p>
+            </div>
+            <p>
+                In words: near every point, the space looks like a piece of \( \mathbb{R}^n \), up to the
+                stretching that a homeomorphism (a continuous bijection with a continuous inverse, Part 5)
+                allows. The review's definition stops at the first sentence. The extra conditions rule out
+                strange spaces. The <em>line with two origins</em> is the real line with the point 0
+                doubled: every point has a neighbourhood that looks like an interval, but the two
+                origins cannot be separated by disjoint open sets. It satisfies the review's definition
+                and is not a manifold in the usual sense.
+            </p>
+            <p>
+                The sphere needs at least two charts. One chart would be a homeomorphism from the whole
+                sphere onto an open subset of the plane. The sphere is closed and bounded, which in
+                \( \mathbb{R}^n \) is the same as being <em>compact</em>. Continuous maps send compact sets to
+                compact sets, so the image would be closed and bounded too. But no nonempty open subset of
+                the plane is both.
+            </p>
+            <p>
+                Two charts suffice. <strong>Stereographic
+                projection</strong> from the north pole \( N \) sends each other point \( p \) to the spot where
+                the line from \( N \) through \( p \) meets the equatorial plane:
+                $$ \varphi_N(x, y, z) = \frac{(x, y)}{1 - z}, \qquad \varphi_S(x, y, z) = \frac{(x, y)}{1 + z}, $$
+                and \( \varphi_S \) does the same from the south pole. Each misses one pole, so together
+                they cover the sphere.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-06-charts.png" alt="Left: side view of a circle with the north pole N; dashed lines from N through points on the circle meet the horizontal line, with southern points landing inside the unit circle and northern points outside. Right: two sets of concentric circles showing latitude circles at minus 45, minus 20, 0, plus 20 and plus 45 degrees in the north-pole chart and in the south-pole chart; their order is reversed between the charts." width="1950" height="720" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 2.</strong> Two charts of the sphere. Left: stereographic
+                    projection from the north pole puts the southern half inside the unit circle and the
+                    northern half outside it, and the pole itself nowhere. Right: the same five latitude
+                    circles in the two charts. A circle of radius \( r \) in one chart has radius \( 1/r \)
+                    in the other.</figcaption>
+            </figure>
+            <p>
+                Where the charts overlap, a point has two sets of coordinates, and the
+                <strong>transition map</strong> \( \varphi_S \circ \varphi_N^{-1} \) converts one into the
+                other. Here it is
+                $$ u \;\mapsto\; \frac{u}{\|u\|^2}, $$
+                inversion in the unit circle, which the notebook confirms on thousands of points. It is smooth
+                wherever it is needed: everywhere except \( u = 0 \), which is a pole and not in the
+                overlap.
+            </p>
+
+            <h2 id="smooth">Smooth manifolds</h2>
+            <p>
+                Charts let you do calculus on a manifold: to differentiate a function at \( p \), write it
+                in a chart and differentiate as in Part 4. The answer must not depend on which chart you
+                used, and that is what smooth transition maps guarantee.
+            </p>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Smooth manifold).</span> A
+                    <strong>smooth atlas</strong> is an atlas in which every transition map
+                    \( \varphi_\beta \circ \varphi_\alpha^{-1} \), between every two charts that overlap, is
+                    infinitely differentiable. A manifold with a smooth atlas is a
+                    <strong>smooth manifold</strong>.</p>
+            </div>
+            <p>
+                The review's prose says this correctly, but its formal definition asks for less: for every
+                pair of points, there should be <em>some</em> charts around them whose transition map is
+                smooth. That condition is too weak, because it lets you pick the charts. It even holds
+                for every manifold: around two far-apart points, choose charts that do not overlap, and
+                there is no transition to check.
+            </p>
+            <p>
+                Here is what it misses. On the real line take two charts, \( \varphi(x) = x \) and
+                \( \psi(x) = x^3 \), both homeomorphisms. For every pair of points you can pick
+                \( \varphi \) twice, and the transition is the identity. Yet the transition from
+                \( \psi \) back to \( \varphi \) is the cube root, whose slope blows up at 0: the notebook
+                measures \( \sqrt[3]{h}/h \) passing \( 10^7 \) as \( h \) shrinks to \( 10^{-12} \). The
+                two charts disagree about which functions are differentiable at 0. Only the condition on
+                every pair of charts in the atlas catches it.
+            </p>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Diffeomorphism).</span> A bijection
+                    \( F : \mathcal{M} \to \mathcal{N} \) between smooth manifolds is a
+                    <strong>diffeomorphism</strong> if both \( F \) and \( F^{-1} \) are smooth.</p>
+            </div>
+            <p>
+                The same example separates the two kinds of sameness. The map \( x \mapsto x^3 \) is a
+                homeomorphism of \( \mathbb{R} \) (Part 5) and is smooth, but its inverse, the cube root, is
+                not differentiable at 0. So it is not a diffeomorphism. Diffeomorphic manifolds are the
+                same for calculus, not just for topology.
+            </p>
+
+            <h2 id="tangent">Tangent spaces and the calm point</h2>
+            <p>
+                The <strong>tangent space</strong> \( T_p\mathcal{M} \) is the set of directions in which
+                you can leave \( p \): the velocities of smooth curves through \( p \). For a surface in
+                \( \mathbb{R}^3 \) it is the tangent plane: picture a flat board resting on a ball, touching
+                it only at the point where you stand. For the unit sphere it is the plane through the
+                origin perpendicular to \( p \),
+                $$ T_p S^2 = \{ v \in \mathbb{R}^3 : v \cdot p = 0 \}. $$
+                Every tangent space of an \( n \)-dimensional manifold is an \( n \)-dimensional vector
+                space, so Part 3's tools apply inside it. The <strong>tangent bundle</strong>
+                \( T\mathcal{M} \) collects all of them, and a <strong>vector field</strong> picks one tangent
+                vector at each point, smoothly. A wind field on the Earth is a vector field on \( S^2 \).
+            </p>
+            <p>
+                Where a vector field vanishes, its <strong>index</strong> counts how many times the field
+                turns as you walk once around a small loop around that point. Sources, sinks and vortices
+                have index \( +1 \), saddles \( -1 \). The turning is measured in a local frame of the
+                tangent planes. The notebook finds the zeros by Newton's method, which repeatedly
+                solves a linear approximation of the field for its zero. It then computes each index from
+                the winding of the field around a loop of radius \( 10^{-3} \).
+            </p>
+            <div class="definition definition--result" id="thm-1">
+                <p><span class="definition-label">Theorem 1 (Poincaré–Hopf).</span> On a compact manifold
+                    without boundary (no edge, like the sphere and unlike a disk), the indices of a vector field with finitely many zeros add up to the
+                    Euler characteristic:
+                    $$ \sum_{\text{zeros } p} \operatorname{index}_p(V) = \chi(\mathcal{M}). $$
+                    (<a href="#ref-3">Milnor 1965</a>, §6.)</p>
+            </div>
+            <p>
+                The sphere has \( \chi = 2 \), so every vector field on it has a zero: this is the
+                <em>hairy ball theorem</em>, and it answers the opening puzzle. The notebook checks the
+                sum on the four preset winds of Fig. 1 and on 100 random mixtures. A pure flow and a pure
+                spin have two zeros each, with index \( +1 \). A pure stretch has six: two sinks at opposite ends of
+                one axis, two sources at the ends of another, and two saddles at the ends of the third. The torus has \( \chi = 0 \), and it does have a wind
+                with no calm point: blow around the hole, along the tube.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> A filter on an image is oriented by the pixel grid. On a
+                sphere, choosing an orientation at every point is choosing a vector field, the local
+                <em>east</em>, and Theorem 1 says any continuous choice breaks down somewhere. Longitude
+                lines try, and they break down at the poles. Networks that work on spheres and meshes must
+                either accept a seam or stop depending on the choice. The <a href="#gauges">gauge</a>
+                section shows how.
+            </p>
+
+            <h2 id="geodesics">Riemannian metrics and geodesics</h2>
+            <p>
+                A smooth manifold can bend, but it cannot yet measure. Measuring needs Part 3's inner
+                product, one for each tangent space.
+            </p>
+            <div class="definition" id="def-4">
+                <p><span class="definition-label">Definition 4 (Riemannian metric).</span> A
+                    <strong>Riemannian metric</strong> \( g \) on a smooth manifold assigns to each point
+                    \( p \) an inner product \( g_p \) on \( T_p\mathcal{M} \), varying smoothly with \( p \). The
+                    length of a curve \( \gamma : [a, b] \to \mathcal{M} \) is
+                    $$ L(\gamma) = \int_a^b \sqrt{g_{\gamma(t)}\big(\gamma'(t), \gamma'(t)\big)}\, dt, $$
+                    and the distance \( d(p, q) \) is the infimum (greatest lower bound) of the
+                    lengths of curves from \( p \) to \( q \).</p>
+            </div>
+            <p>
+                In words: the metric says how long a short step is in each direction from \( p \), and
+                adding up the steps along a curve gives its length. The distance is the length of the
+                shortest route, or the limit of ever shorter routes when no shortest one exists.
+            </p>
+            <p>
+                On the sphere, \( g_p \) is the ordinary dot product of \( \mathbb{R}^3 \) restricted to
+                \( T_pS^2 \). Shortest paths run along <strong>great circles</strong>, the circles whose
+                centre is the centre of the sphere, and the distance is the angle between the two points, in radians:
+                $$ d(p, q) = \arccos(p \cdot q). $$
+                The notebook builds a mesh of 6,000 points on the sphere and finds shortest paths along its
+                edges. For 10 random pairs they are never shorter than \( \arccos(p \cdot q) \), and at most 4.0%
+                longer.
+            </p>
+            <p>
+                A curve that is locally the shortest way between its nearby points is a
+                <strong>geodesic</strong>. <em>Locally</em> is the key word. Two points on the equator split it into
+                a short arc and a long one, and both are geodesics. Push the middle of the short arc
+                towards the pole and it gets longer, as a shortest path should. Push the middle of the long
+                arc the same way and it gets <em>shorter</em>: the notebook checks both. So a geodesic is
+                straight, in the sense of not turning, but it need not be the shortest path overall.
+            </p>
+            <details class="aside">
+                <summary>Aside: Euclid's fifth postulate</summary>
+                <p>
+                    The review spends a page on history. For two thousand years mathematicians tried to
+                    derive Euclid's parallel postulate (through a point off a line there is exactly one
+                    parallel) from his other axioms. In the 19th century Gauss, Bolyai, Lobachevsky, Riemann and
+                    Beltrami showed it cannot be done: replace <em>line</em> by geodesic, and elliptic
+                    geometry (modelled on the sphere) and hyperbolic geometry give consistent systems
+                    where the postulate fails.
+                    Geodesics that start out parallel come together on a sphere and spread apart on a
+                    hyperbolic surface.
+                </p>
+            </details>
+
+            <h2 id="exp-log">Exponential and logarithmic maps</h2>
+            <div class="definition" id="def-5">
+                <p><span class="definition-label">Definition 5 (Exponential and logarithmic
+                    maps).</span> The <strong>exponential map</strong>
+                    \( \exp_p : T_p\mathcal{M} \to \mathcal{M} \) sends a tangent vector \( v \) to the point
+                    reached by following the geodesic that leaves \( p \) in direction \( v \), for length
+                    \( \|v\| \). The <strong>logarithmic map</strong> \( \log_p \) is its inverse near \( p \):
+                    it sends a point \( q \) to the tangent vector that \( \exp_p \) maps to \( q \).</p>
+            </div>
+            <p>
+                Picture the tangent plane as a sheet of paper laid on the globe at \( p \). The
+                exponential map rolls each straight line drawn from \( p \) on the sheet onto the globe,
+                without stretching it. The logarithmic map unrolls the globe back onto the sheet.
+            </p>
+            <p>
+                On the sphere both have closed forms. With \( \theta = d(p, q) \),
+                $$ \exp_p(v) = \cos(\|v\|)\, p + \sin(\|v\|)\, \frac{v}{\|v\|}, \qquad \log_p(q) = \frac{\theta}{\sin \theta}\, \big(q - \cos(\theta)\, p\big). $$
+                The review works the example \( p = (0, 0, 1) \), \( v = (\epsilon, 0, 0) \), which gives
+                \( \exp_p(v) = (\sin \epsilon, 0, \cos \epsilon) \). The notebook confirms it, and checks
+                on 200 random pairs with \( \|v\| \) up to 3.1 that \( \log_p \) undoes \( \exp_p \). Beyond
+                \( \|v\| = \pi \) the geodesic has passed the point opposite \( p \), so a shorter way back
+                exists, and \( \log_p \) returns that one instead. (The formula needs
+                \( 0 &lt; \theta &lt; \pi \); at \( q = p \) it gives \( \log_p(p) = 0 \).)
+            </p>
+            <p>
+                These two maps turn a curved problem into a flat one and back. Averaging is the standard
+                example. The ordinary mean of points on a sphere lies inside the sphere: for the 18 points
+                of Fig. 3 its length is 0.665. The <strong>Fréchet mean</strong> instead minimises the sum
+                of squared geodesic distances, just as the ordinary mean minimises the sum of squared
+                straight-line distances. It is found by repeating one step: map the data into the
+                tangent plane at the current guess with \( \log \), average there, and step along the result
+                with \( \exp \) (<a href="#ref-4">Pennec 2006</a>). From the ordinary mean pushed out to the
+                sphere, it takes 22 steps to converge, and it ends 11.3° away. A search over 200,000 points of the
+                sphere confirms that no point has a smaller sum.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-06-exp-mean.png" alt="Left: a wireframe sphere with a tangent plane at a point p, a blue tangent vector v in the plane, and a red arc on the sphere from p to the point exp_p of v. Right: 18 data points drawn in the tangent plane at their Fréchet mean, with a large cluster on the left and four points far to the right; the Fréchet mean, a red star at the origin, and the ordinary mean pushed to the sphere, a blue diamond, are visibly apart." width="1800" height="720" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> Left: \( \exp_p \) follows the geodesic in
+                    direction \( v \) for length \( \|v\| \). Right: 18 points on the sphere, drawn in the
+                    tangent plane at their Fréchet mean via \( \log \). The Fréchet mean sits at the origin
+                    of this plane, where the data average to zero. The ordinary mean, pushed back to the
+                    sphere, is 11.3° away and has a larger sum of squared distances.</figcaption>
+            </figure>
+            <p>
+                <strong>Why ML cares.</strong> The review mentions one use: an encoder produces a vector
+                in flat space, and the exponential map places it on a curved space. A popular target is the <em>Poincaré ball</em>, a model of hyperbolic space in which
+                distances blow up towards the edge, leaving room for trees to branch.
+                <a href="#ref-5">Nickel &amp; Kiela (2017)</a> found that hierarchies such as the WordNet
+                noun taxonomy embed there well in very few dimensions. <a href="#ref-6">Ganea et al.
+                (2018)</a> build hyperbolic versions of linear layers and recurrent networks by moving
+                between the ball and its tangent spaces with \( \exp \) and \( \log \).
+            </p>
+
+            <h2 id="gauges">Gauges</h2>
+            <p>
+                Back to the filter. To convolve at \( p \), you need coordinates on the tangent plane, so
+                that a filter defined on \( \mathbb{R}^2 \) knows where to look.
+            </p>
+            <div class="definition" id="def-6">
+                <p><span class="definition-label">Definition 6 (Gauge).</span> A <strong>gauge</strong> at
+                    \( p \) is a linear isomorphism (an invertible linear map)
+                    \( \omega_p : \mathbb{R}^n \to T_p\mathcal{M} \), a choice of axes in the tangent space. Two gauges are related by a <strong>gauge
+                    transformation</strong> \( \tau \), an invertible linear map of \( \mathbb{R}^n \), with
+                    \( \omega'_p = \omega_p \circ \tau \).</p>
+            </div>
+            <p>
+                With a gauge, a filter \( \psi \) on \( \mathbb{R}^n \) gives a convolution
+                $$ (f \star \psi)(p) = \int_{\mathbb{R}^n} \psi(u)\, f\big(\exp_p(\omega_p(u))\big)\, du: $$
+                lay the filter on the tangent plane using the gauge's axes, wrap it onto the manifold with
+                \( \exp_p \), and weight the signal \( f \) there. On the sphere the natural gauges are the
+                orthonormal ones, and changing gauge turns the axes by an angle. Fig. 4 shows what that
+                does.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-06-gauge.png" alt="Left and middle: the same grey signal around a point p, with gauge axes u1 in red and u2 in blue; in the middle panel the axes are turned by 90 degrees. Right: filter output at p against the gauge angle from 0 to 360 degrees; the isotropic filter's output is a flat line at 1, while the edge filter's output swings like a sine wave between minus 1 and 1." width="1800" height="630" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 4.</strong> One signal near a point of the sphere, read in two
+                    gauges. Right: an isotropic filter, one that looks the same in every direction, gives
+                    the same output whatever the gauge. An edge filter, which compares one side with the
+                    other, gives an output that swings with the gauge angle and flips sign after a half
+                    turn.</figcaption>
+            </figure>
+            <p>
+                The edge filter's output depends on an arbitrary choice. Fix a gauge at every point and
+                the output is defined, but on a sphere any such choice jumps somewhere (Theorem 1), and
+                the output jumps with it: a seam that the signal does not have. There are two ways out.
+                Use only isotropic filters, which never notice the gauge. Or let the output be a
+                tangent vector instead of a number: the notebook's vector-valued edge filter returns
+                different coordinates in every gauge, but they describe the same tangent vector each
+                time. That is <strong>gauge equivariance</strong>: when the gauge changes, the features
+                change with it, and what they describe does not.
+            </p>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (Scalar features need isotropic
+                    filters).</span> Let a continuous filter \( \psi \) vanish outside a ball on which
+                    \( \exp_p \) is one-to-one (radius below \( \pi \) on the sphere). If it takes a scalar
+                    signal to a scalar output and must give the same output in every orthonormal gauge, then \( \psi(\tau u) = \psi(u) \) for every
+                    rotation \( \tau \): the filter depends only on \( \|u\| \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Changing the gauge to \( \omega_p \circ \tau \) and substituting \( w = \tau u \),
+                        whose Jacobian has determinant 1,
+                        $$ \begin{aligned} \int \psi(u)\, f\big(\exp_p(\omega_p(\tau u))\big)\, du &= \int \psi(\tau^{-1} w)\, f\big(\exp_p(\omega_p(w))\big)\, dw && \text{; } w = \tau u \end{aligned} $$
+                        For this to equal \( \int \psi(w)\, f(\exp_p(\omega_p(w)))\, dw \) for every signal
+                        \( f \), the two filters must agree. (Because \( \exp_p \circ \omega_p \) is one-to-one
+                        where the filters live, \( f \) can be chosen to pick out any small region there.)
+                        So \( \psi(\tau^{-1} w) = \psi(w) \) for all
+                        \( w \) and every rotation \( \tau \). ∎</p>
+                </details>
+            </div>
+            <p>
+                Isotropic filters are blind to orientation, which costs a lot: they cannot tell an
+                edge running north from one running east. Gauge-equivariant networks keep oriented
+                filters by giving features a type, scalar or vector or more, that says how they turn
+                when the gauge turns (<a href="#ref-7">Cohen et al. 2019</a>).
+                <a href="#ref-8">de Haan et al. (2021)</a> apply this to meshes and show that it lets
+                graph convolutions on surfaces use anisotropic kernels.
+            </p>
+            <details class="aside">
+                <summary>Aside: the review's convolution formula</summary>
+                <p>
+                    The review writes the convolution as an integral over \( T_p\mathcal{M} \) of
+                    \( \psi(v)\, f(\exp_p(v)) \), with the filter defined directly on the tangent space.
+                    Written that way, no gauge appears, so the gauge condition that follows has nothing to
+                    act on. The gauge enters when \( \psi \) is defined on \( \mathbb{R}^n \), as above, and
+                    has to be laid onto \( T_p\mathcal{M} \) with \( \omega_p \). The review's condition
+                    \( \psi(\tau(v)) = \tau(\psi(v)) \) then says how the output must turn; for scalar
+                    outputs, where \( \tau \) acts trivially, and with gauges restricted to orthonormal ones
+                    (so \( \tau \) is a rotation), it is Proposition 1.
+                </p>
+            </details>
+
+            <h2 id="products">Product manifolds</h2>
+            <p>
+                Manifolds can be multiplied. The product \( \mathcal{M} \times \mathcal{N} \) has points
+                \( (p, q) \), and its tangent space at \( (p, q) \) is the pair of tangent spaces,
+                \( T_p\mathcal{M} \oplus T_q\mathcal{N} \). Two circles make a torus. Its metric adds the two metrics, like Pythagoras: a small step in the product, moving
+                \( a \) in \( \mathcal{M} \) and \( b \) in \( \mathcal{N} \), has length
+                \( \sqrt{a^2 + b^2} \). The distance follows the same rule.
+            </p>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2 (Distance on a product).</span> For connected
+                    Riemannian manifolds \( \mathcal{M} \) and \( \mathcal{N} \) with the product metric, the
+                    geodesic distance on \( \mathcal{M} \times \mathcal{N} \) is
+                    $$ d\big((x_1, x_2), (y_1, y_2)\big) = \sqrt{d_\mathcal{M}(x_1, y_1)^2 + d_\mathcal{N}(x_2, y_2)^2}. $$</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>A curve \( \gamma = (\alpha, \beta) \) in the product has speed
+                        \( \sqrt{\|\alpha'\|^2 + \|\beta'\|^2} \). The length of a vector-valued integral is
+                        at most the integral of its length (Minkowski's inequality), so
+                        $$ \begin{aligned} L(\gamma) &= \int \big\|\big(\|\alpha'\|, \|\beta'\|\big)\big\|\, dt && \text{; definition of length} \\ &\ge \Big\| \Big( \int \|\alpha'\|\, dt,\; \int \|\beta'\|\, dt \Big) \Big\| && \text{; Minkowski} \\ &= \sqrt{L(\alpha)^2 + L(\beta)^2} \;\ge\; \sqrt{d_\mathcal{M}^2 + d_\mathcal{N}^2} && \text{; each factor's length is at least its distance} \end{aligned} $$
+                        When shortest paths exist in both factors (for example, if both are compact), tracing them
+                        at constant speed over the same time interval gives equality. Otherwise, nearly
+                        shortest paths come as close to the bound as you like. ∎</p>
+                </details>
+            </div>
+            <p>
+                The review gives this formula as a modelling choice and says it "does not generally
+                coincide with the geodesic distance of the Riemannian product manifold". For the
+                product metric it does coincide, as the proof shows. The notebook checks it on the
+                sphere times a circle, \( S^2 \times S^1 \): minimising the length of a path made of 41 short
+                pieces brings it from 39.49 down to 2.3583, which matches the formula to four decimals, and
+                50 random paths are all longer.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Real data mixes shapes: part of it tree-like, part of it
+                cyclic, part of it flat. <a href="#ref-9">Gu et al. (2019)</a> embed data in products of
+                spherical, hyperbolic and Euclidean spaces and learn how much of each to use. They use this
+                formula as the product's distance. Proposition 2 shows it is the true geodesic distance,
+                and it is what makes such products cheap: distances in the product come straight from
+                distances in the pieces.
+            </p>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                Each idea from this post, with its example.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>In one line</th><th>Example in this post</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Chart, atlas</td><td>flat coordinates for each patch</td><td>two stereographic charts; transition \( u/\|u\|^2 \)</td><td>local coordinates for meshes</td></tr>
+                    <tr><td>Smooth atlas</td><td>every transition map smooth</td><td>the charts \( x \) and \( x^3 \) do not form a smooth atlas</td><td>derivatives that do not depend on coordinates</td></tr>
+                    <tr><td>Tangent space, vector field</td><td>directions at a point; one per point</td><td>wind on the Earth; calm points sum to \( \chi = 2 \)</td><td>no global orientation on a sphere</td></tr>
+                    <tr><td>Riemannian metric, geodesic</td><td>inner product per tangent space; locally straight curves</td><td>great circles; the long arc is not shortest</td><td>distances on curved data</td></tr>
+                    <tr><td>Exp and log</td><td>tangent plane to manifold and back</td><td>Fréchet mean 11.3° from the projected mean</td><td>hyperbolic layers, Riemannian averages</td></tr>
+                    <tr><td>Gauge</td><td>a choice of axes in each tangent space</td><td>edge filter flips sign under a half turn</td><td>gauge-equivariant CNNs</td></tr>
+                    <tr><td>Product manifold</td><td>distances combine like Pythagoras</td><td>\( S^2 \times S^1 \): 2.3583 both ways</td><td>mixed-curvature embeddings</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying into the next parts:
+            </p>
+            <ul>
+                <li><strong>What is curvature, exactly?</strong> This post used <em>curved</em> loosely. The
+                    review mentions constant and variable curvature without defining them. How do you
+                    measure it from the metric alone?</li>
+                <li><strong>What replaces Fourier on a sphere?</strong> On a flat grid, convolution is
+                    multiplication in Fourier space. On the sphere, the Laplacian's eigenfunctions, the
+                    spherical harmonics, play that role. (§5 and §6 of the review.)</li>
+                <li><strong>How do you learn a manifold from samples?</strong> Here the sphere was given.
+                    Part 5's rotating F lives on an unknown loop. Can charts, tangent spaces and geodesics
+                    be estimated from the data?</li>
+            </ul>
+            <p>
+                Next, Part 7 turns to §5 and §6: Hilbert spaces, operators and spectral theory. It takes
+                Part 3's inner product to spaces of functions, where the vectors are signals and the
+                matrices are operators such as the Laplacian. Its eigenfunctions are the Fourier basis,
+                and on a sphere, the spherical harmonics.
+            </p>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Figs. 1 to 4, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-06-manifolds.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-06-manifolds.ipynb</code></a>
+                (NumPy, SciPy and Matplotlib; runs in about half a minute). Each demo ends with a short
+                exercise, such as moving the far cluster of Fig. 3 closer and watching the two means
+                converge.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-06-manifolds-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser and adds controls for the exercises. The first
+                load can take up to half a minute while Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-06-manifolds-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-06-manifolds-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Previous: <a href="math-gdl-05-topology.html">Part 5, Shape Without Distance</a>.
+                Next: <a href="math-gdl-07-spectral.html">Part 7, The Blur You Cannot Undo</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Flat maps of curved worlds. <em>Math for GDL</em>, Part 6.
+                https://www.adpham.de/blog/math-gdl-06-manifolds.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl06,
+  title   = "Flat Maps of Curved Worlds",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-06-manifolds.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Lee, J. M. <em>Introduction to Smooth Manifolds</em>, 2nd edition. Graduate
+                    Texts in Mathematics 218, Springer (2013).</li>
+                <li id="ref-3">Milnor, J. W. <em>Topology from the Differentiable Viewpoint</em>. University
+                    Press of Virginia (1965).</li>
+                <li id="ref-4">Pennec, X. “Intrinsic statistics on Riemannian manifolds: basic tools for
+                    geometric measurements.” <em>Journal of Mathematical Imaging and Vision</em> 25(1),
+                    127–154 (2006).</li>
+                <li id="ref-5">Nickel, M. &amp; Kiela, D.
+                    <a href="https://arxiv.org/abs/1705.08039" target="_blank" rel="noopener noreferrer">“Poincaré embeddings for learning hierarchical representations.”</a>
+                    <em>Advances in Neural Information Processing Systems</em> 30 (2017).</li>
+                <li id="ref-6">Ganea, O.-E., Bécigneul, G. &amp; Hofmann, T.
+                    <a href="https://papers.nips.cc/paper/2018/hash/dbab2adc8f9d078009ee3fa810bea142-Abstract.html" target="_blank" rel="noopener noreferrer">“Hyperbolic neural networks.”</a>
+                    <em>Advances in Neural Information Processing Systems</em> 31 (2018).</li>
+                <li id="ref-7">Cohen, T. S., Weiler, M., Kicanaoglu, B. &amp; Welling, M.
+                    <a href="https://proceedings.mlr.press/v97/cohen19d.html" target="_blank" rel="noopener noreferrer">“Gauge equivariant convolutional networks and the icosahedral CNN.”</a>
+                    <em>Proceedings of the 36th International Conference on Machine Learning</em>, PMLR 97,
+                    1321–1330 (2019).</li>
+                <li id="ref-8">de Haan, P., Weiler, M., Cohen, T. &amp; Welling, M.
+                    <a href="https://arxiv.org/abs/2003.05425" target="_blank" rel="noopener noreferrer">“Gauge equivariant mesh CNNs: anisotropic convolutions on geometric graphs.”</a>
+                    <em>International Conference on Learning Representations</em> (2021).</li>
+                <li id="ref-9">Gu, A., Sala, F., Gunel, B. &amp; Ré, C.
+                    <a href="https://iclr.cc/virtual/2019/poster/848" target="_blank" rel="noopener noreferrer">“Learning mixed-curvature representations in product spaces.”</a>
+                    <em>International Conference on Learning Representations</em> (2019).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/js/math-gdl-06-wind-widget.js"></script>
+</body>
+
+</html>

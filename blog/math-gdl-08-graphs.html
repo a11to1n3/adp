@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graphs a GNN Cannot Tell Apart | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 8: graphs, permutations, the Weisfeiler-Lehman test, the graph Laplacian and graph Fourier analysis from Mathematical Foundations of Geometric Deep Learning, starting from two graphs that no message-passing network can tell apart.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, Part 8 of 8. Plan and conventions: see the comment at
+    the top of math-gdl-01-sets-maps.html.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0), §7.
+    Checks and figures: scripts/run_math_gdl_08_demos.py; the notebook
+            math-gdl-08-graphs.ipynb is generated from it by
+            scripts/make_math_gdl_08_notebook.py.
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Graphs a GNN Cannot Tell Apart</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 8</span>
+                <time datetime="2026-11-23">November 23, 2026</time>
+                <span>Reading time: 22 min</span>
+                <span>Prerequisites: Parts 2, 4 and 7</span>
+            </div>
+            <p class="article-deck">
+                Part 8 of Math for GDL, and the last: graphs, permutations, the Weisfeiler–Lehman test, the
+                graph Laplacian and graph Fourier analysis, and two graphs that no message-passing network
+                can tell apart. Every claim is checked in NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                Draw a hexagon: six nodes in a ring. Next to it, draw two separate triangles: also six
+                nodes, also six edges. In both pictures every node has exactly two neighbours. Now feed
+                both graphs to a graph neural network of the most common kind, one that passes messages
+                along edges and adds up the result. Give it no node features beyond the structure itself.
+                Train it however you like, and make it as deep as you like. It will give the two graphs
+                exactly the same output.
+            </p>
+            <p>
+                The notebook tries 200 random three-layer networks. For every one, the outputs for the
+                hexagon and for the two triangles are exactly equal, to the last bit. Yet the graphs are plainly
+                different: one is in one piece and the other in two, and one has two triangles while the
+                other has none. A single matrix, the graph Laplacian, sees the difference at once. Its
+                eigenvalue 0 appears once for the hexagon and twice for the triangles (Fig. 1).
+            </p>
+            <figure>
+                <div class="wl-widget" data-wl-widget hidden></div>
+                <img src="../assets/images/blog-math-gdl-08-wl.png" alt="Left: a hexagon and two separate triangles, every node coloured the same blue. Right: their Laplacian eigenvalues on a line; the hexagon has 0, 1 twice, 3 twice and 4; the two triangles have 0 twice and 3 four times." width="1950" height="630" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 1.</strong> Two graphs that message passing cannot separate.
+                    <span data-static-only>Left: colour refinement (the Weisfeiler–Lehman test) gives
+                    every node of both graphs the same colour, forever. Right: the Laplacian's eigenvalues
+                    differ, starting with how often 0 appears.</span>
+                    <span data-js-only hidden>Pick a pair and step through colour refinement (the
+                    Weisfeiler–Lehman test). For three of the pairs the colour counts never differ; the
+                    table below shows what the Laplacian sees instead.</span>
+                </figcaption>
+            </figure>
+            <p>
+                This is no accident of the example. Message passing can only ever see what a simple
+                colouring procedure sees, and that procedure is blind to some differences that linear
+                algebra spots immediately. By the end of this post both halves of that sentence will be
+                theorems, and the second will come from tools built in earlier parts.
+            </p>
+            <p>
+                This is Part 8 of <em>Math for GDL</em>, and the last. The series has worked through a
+                review paper by <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, called
+                <em>the review</em> below, one section at a time. This part covers §7, graphs, and it is
+                where earlier parts meet:
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Earlier idea</th><th>What it becomes on a graph</th></tr></thead>
+                <tbody>
+                    <tr><td>Symmetry and equivariance (<a href="math-gdl-02-groups.html">Part 2</a>)</td><td>relabelling nodes; message passing commutes with it</td></tr>
+                    <tr><td>The Laplacian and Dirichlet energy (<a href="math-gdl-04-calculus.html">Part 4</a>)</td><td>\( L = D - A \), and \( x^\top L x \) sums squared differences along edges</td></tr>
+                    <tr><td>Counting pieces with \( b_0 \) (<a href="math-gdl-05-topology.html">Part 5</a>)</td><td>the number of zero eigenvalues of \( L \)</td></tr>
+                    <tr><td>The spectral theorem and Fourier (<a href="math-gdl-07-spectral.html">Part 7</a>)</td><td>Laplacian eigenvectors as the graph's Fourier basis</td></tr>
+                </tbody>
+            </table></div>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#matrices">Graphs as matrices</a></li>
+                    <li><a href="#kinds">Kinds of graphs</a></li>
+                    <li><a href="#permutations">Relabelling nodes</a></li>
+                    <li><a href="#wl">Isomorphism and the Weisfeiler–Lehman test</a></li>
+                    <li><a href="#laplacian">The graph Laplacian</a></li>
+                    <li><a href="#fourier">Graph Fourier analysis</a></li>
+                    <li><a href="#message-passing">Message passing</a></li>
+                    <li><a href="#series">The series in one table</a></li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( G = (V, E) \), \( N \)</td><td>A graph: nodes \( V \), edges \( E \); \( N = |V| \) nodes</td></tr>
+                    <tr><td>\( A \)</td><td>Adjacency matrix: \( A_{ij} \) is the weight of edge \( \{i, j\} \), or 0 if there is none</td></tr>
+                    <tr><td>\( D \)</td><td>Degree matrix: diagonal, \( D_{ii} = \sum_j A_{ij} \)</td></tr>
+                    <tr><td>\( L = D - A \)</td><td>The graph Laplacian</td></tr>
+                    <tr><td>\( \mathcal{N}(i) \)</td><td>The neighbours of node \( i \)</td></tr>
+                    <tr><td>\( X \in \mathbb{R}^{N \times d} \)</td><td>Node features, one row per node</td></tr>
+                    <tr><td>\( P \)</td><td>A permutation matrix: a relabelling of the nodes</td></tr>
+                    <tr><td>\( C_N \), \( K_N \)</td><td>The cycle and the complete graph on \( N \) nodes</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="matrices">Graphs as matrices</h2>
+            <p class="skip-note">
+                <em>If adjacency matrices and shortest paths are familiar, skip to
+                <a href="#kinds">kinds of graphs</a>.</em>
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Graph).</span> A <strong>graph</strong>
+                    \( G = (V, E) \) is a set of nodes \( V \) and a set of edges \( E \), each edge joining two
+                    nodes. Edges are <strong>undirected</strong> unless stated otherwise. Its
+                    <strong>adjacency matrix</strong> \( A \) has \( A_{ij} = 1 \) (or the edge's weight) when
+                    \( i \) and \( j \) are joined, and 0 otherwise; for undirected graphs it is symmetric. The
+                    <strong>degree</strong> of a node is its row sum: for an unweighted graph, the number of
+                    its neighbours.</p>
+            </div>
+            <p>
+                A <strong>path</strong> is a sequence of consecutive edges, and the <strong>distance</strong> between
+                two nodes is the smallest total weight of a path joining them. With positive weights on a connected graph,
+                this distance is a metric on the nodes (Part 3). It is symmetric, zero only from a node to
+                itself, and it obeys the triangle inequality.
+                The review's example has weights \( w(1,2) = 2 \), \( w(1,3) = 4 \), \( w(2,3) = 1 \) and
+                \( w(3,4) = 3 \). Dijkstra's algorithm gives \( d(1,3) = 3 \), through node 2 rather than
+                along the direct edge, and the largest distance, the <strong>diameter</strong>, is 6.
+            </p>
+            <p>
+                One convention in that example needs care. The review sets the weight of every missing pair
+                to 0. In an adjacency matrix a 0 does mean <em>no edge</em>, but read as the length of an
+                edge it means <em>free</em>. Treat the missing pairs as edges of weight 0 and the distance
+                from node 1 to node 4 drops from 6 to 0. Missing edges must count as absent, or as
+                infinitely long. The review's own calculation does treat them that way, which is why its
+                distances come out right.
+            </p>
+
+            <h2 id="kinds">Kinds of graphs</h2>
+            <p>
+                A few shapes recur. A <strong>path graph</strong> \( P_N \) is a chain and a
+                <strong>cycle</strong> \( C_N \) closes it into a ring. A <strong>tree</strong> is connected
+                with no cycles, and always has \( N - 1 \) edges. In the <strong>complete graph</strong>
+                \( K_N \) every pair of nodes is joined; an unmasked self-attention layer passes
+                messages over this graph, with self-loops added. A <strong>bipartite</strong> graph splits its nodes into
+                two sides with edges only between them, like users and the products they buy. A graph is
+                \( k \)-<strong>regular</strong> if every node has degree \( k \); the hexagon and the two
+                triangles are both 2-regular.
+            </p>
+            <p>
+                <strong>Geometric graphs</strong> start from points in space. Join every pair closer than a
+                threshold, or join each point to its \( k \) nearest neighbours. The review says the second
+                rule connects every node to exactly \( k \) others, making the graph \( k \)-regular. That
+                does not hold: once the edges are made undirected, a point that is many others' nearest
+                neighbour collects extra edges. The review adds that the rule can prevent
+                disconnected pieces. It does rule out isolated nodes, its real advantage over a threshold,
+                but not separate pieces: two far-apart clusters never link up. In the notebook, the 4-nearest-neighbour graph of two clusters of
+                40 points has degrees from 4 to 8 and two connected pieces.
+            </p>
+            <p>
+                <strong>Homophily</strong> measures how often an edge joins two nodes with the same label:
+                the fraction of such edges. In the two-cluster graph, labelled by cluster, it is 1.00.
+                Classic graph networks work best when it is high, because averaging over neighbours then
+                averages over nodes of the same kind.
+            </p>
+
+            <h2 id="permutations">Relabelling nodes</h2>
+            <p>
+                Numbering the nodes is an arbitrary choice, and changing it should change nothing that
+                matters. Renumbering is a permutation, written as a <strong>permutation matrix</strong>
+                \( P \), with a single 1 in each row and column. Swapping
+                nodes 1 and 2, for example, swaps the first two rows of \( X \). It acts on the adjacency matrix and the
+                features by
+                $$ A \mapsto P A P^\top, \qquad X \mapsto P X. $$
+                This is <a href="math-gdl-02-groups.html">Part 2</a>'s symmetric group acting on graphs. The
+                eigenvalues of \( A \) do not change, and neither do those of the Laplacian below, since
+                \( L \mapsto P L P^\top \) too. The degrees are shuffled but keep their values.
+            </p>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (Invariance and equivariance).</span> A
+                    message-passing layer \( F(A, X) = \sigma\big(X W_1 + A X W_2\big) \) is permutation
+                    <strong>equivariant</strong>: \( F(PAP^\top, PX) = P\, F(A, X) \). A readout that sums,
+                    averages or takes the maximum over nodes is permutation <strong>invariant</strong>.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Since \( P^\top P = I \),
+                        $$ \begin{aligned} F(PAP^\top, PX) &= \sigma\big(P X W_1 + P A P^\top P X W_2\big) && \text{; substitute} \\ &= \sigma\big(P (X W_1 + A X W_2)\big) && \text{; } P^\top P = I \\ &= P\, \sigma\big(X W_1 + A X W_2\big) && \text{; } \sigma \text{ acts entry by entry} \end{aligned} $$
+                        A sum, mean or maximum over the rows of \( PX \) runs over the same rows in another
+                        order. ∎</p>
+                </details>
+            </div>
+            <p>
+                The notebook checks both on random graphs and relabellings. The review's worked example
+                with \( X = \begin{pmatrix} 1 &amp; 2 \\ 3 &amp; 4 \\ 5 &amp; 6 \end{pmatrix} \) gets the
+                readouts right, but ends with \( \sum_i (PX)_i = \sum_i P x_i = P \sum_i x_i \). That line
+                does not typecheck: \( P \) is \( 3 \times 3 \) and acts on the node index, while each
+                \( x_i \) has 2 entries. The readout is invariant, \( \sum_i (PX)_i = \sum_i x_i \), not
+                equivariant.
+            </p>
+
+            <h2 id="wl">Isomorphism and the Weisfeiler–Lehman test</h2>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Homomorphism, isomorphism).</span> A
+                    <strong>graph homomorphism</strong> \( f : G \to H \) maps nodes to nodes so that every
+                    edge \( \{i, j\} \) of \( G \) lands on an edge \( \{f(i), f(j)\} \) of \( H \). An
+                    <strong>isomorphism</strong> is a bijection on nodes with
+                    \( \{i, j\} \in E_G \iff \{f(i), f(j)\} \in E_H \): the same graph with different labels.</p>
+            </div>
+            <p>
+                Homomorphisms can merge nodes. The hexagon maps onto a triangle by sending nodes
+                \( 0, \ldots, 5 \) to \( 0, 1, 2, 0, 1, 2 \), and onto a single edge by alternating
+                \( 0, 1, 0, 1, \ldots \). A graph with at least one edge has a homomorphism to a single edge exactly when it is
+                bipartite, so a
+                triangle cannot: the notebook tries all 8 maps.
+            </p>
+            <p>
+                No fast algorithm is known that decides, for every pair of graphs, whether they are
+                isomorphic. A cheap first test is
+                <strong>colour refinement</strong>, the <strong>Weisfeiler–Lehman (WL) test</strong>.
+                Give every node the same colour. Then, round after round, give each node a new colour
+                determined by its current colour together with the <em>multiset</em> of its neighbours'
+                colours: a set that keeps repeats, so two blue neighbours count twice. On a path of four
+                nodes, the first round already splits the two ends, with one neighbour each, from the two
+                middle nodes, with two.
+                If at some round the two graphs have different numbers of nodes of some colour, they are
+                not isomorphic.
+            </p>
+            <p>
+                The review describes WL as "a method used to determine whether two graphs are isomorphic".
+                It works in one direction only. Different colour counts prove the graphs differ; equal
+                counts prove nothing. On the hexagon and the two triangles every node has two neighbours of
+                the starting colour, so every node gets the same new colour, and the counts never change.
+                The same happens for the cube against the Möbius ladder, two 3-regular graphs on 8 nodes,
+                and for two molecules, decalin (two fused six-rings) against bicyclopentyl (two five-rings
+                joined by a bond). None of these pairs is isomorphic: their Laplacian spectra differ, as the notebook checks,
+                and isomorphic graphs always share a spectrum. WL does separate the path from the star,
+                at the first round, because their degrees differ.
+            </p>
+            <div class="definition definition--result" id="thm-1">
+                <p><span class="definition-label">Theorem 1 (Message passing is at most WL).</span> Start WL from the
+                    nodes' initial features as colours (all equal, if there are no features). If WL then
+                    cannot tell two graphs apart, no message-passing network with a permutation-invariant
+                    readout can either. With injective aggregation, update and readout, and enough layers,
+                    a message-passing network is exactly as powerful as WL
+                    (<a href="#ref-2">Xu et al. 2019</a>; <a href="#ref-3">Morris et al. 2019</a>).</p>
+            </div>
+            <p>
+                The reason is that a message-passing layer computes each node's new feature from the
+                node's old feature and the multiset of its neighbours' features, which is exactly the
+                information WL uses. If WL gives two nodes the same colour, the network gives them the same
+                feature. This resolves the first half of the opening puzzle. It also explains why all three failing
+                pairs have equal degrees: on two \( d \)-regular graphs of the same size, with no features,
+                every node sees \( d \) neighbours of the starting colour, so WL can never separate them.
+            </p>
+
+            <h2 id="laplacian">The graph Laplacian</h2>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Graph Laplacian).</span> The
+                    <strong>graph Laplacian</strong> is \( L = D - A \). Applied to a signal \( x \) on the
+                    nodes, \( (Lx)_i = \sum_{j \in \mathcal{N}(i)} A_{ij} (x_i - x_j) \): how much node
+                    \( i \) differs from its neighbours.</p>
+            </div>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2 (Energy and pieces).</span> For an
+                    undirected graph with positive edge weights,
+                    $$ x^\top L x = \sum_{\{i, j\} \in E} A_{ij} (x_i - x_j)^2 \;\ge\; 0, $$
+                    so \( L \) is positive semidefinite. The eigenvalue 0 occurs exactly as many times as the
+                    graph has connected pieces.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Expanding, \( x^\top L x = \sum_i D_{ii} x_i^2 - \sum_{i, j} A_{ij} x_i x_j \), and
+                        each edge \( \{i, j\} \) contributes \( A_{ij}(x_i^2 + x_j^2 - 2 x_i x_j) = A_{ij}(x_i - x_j)^2 \).
+                        For a positive semidefinite matrix, \( Lx = 0 \) exactly when \( x^\top L x = 0 \),
+                        which by the formula means \( x_i = x_j \) along every edge: \( x \) is constant on
+                        each connected piece. Such signals form a space whose dimension is the number of
+                        pieces. ∎</p>
+                </details>
+            </div>
+            <p>
+                This is the second half of the puzzle. The hexagon is one piece and the triangles are two,
+                so 0 appears once in one spectrum and twice in the other. It is also
+                <a href="math-gdl-05-topology.html">Part 5</a>'s \( b_0 \), the number of pieces, read off a
+                matrix. The full spectra are \( 0, 1, 1, 3, 3, 4 \) and \( 0, 0, 3, 3, 3, 3 \), and in the
+                notebook the spectrum separates all four pairs. Counting triangles works too:
+                \( \operatorname{tr}(A^3)/6 \) is 0 for the hexagon and 2 for the triangles. Neither count is
+                something WL computes.
+            </p>
+            <p>
+                \( x^\top L x \) is the graph version of <a href="math-gdl-04-calculus.html#laplacian">Part 4</a>'s
+                Dirichlet energy, and the sign is worth getting right. On a fine cycle graph with spacing
+                \( h \), the notebook confirms that \( L/h^2 \) acts on \( \sin(3x) \) as approximately \( 9 \sin(3x) \): the graph
+                Laplacian approximates \( -\Delta \), not \( \Delta \). That is why its energy is
+                \( +\|\nabla x\|^2 \). The review's margin note writes the continuous identity as
+                \( \langle f, \Delta f \rangle = \langle \nabla f, \nabla f \rangle \), the same missing minus sign
+                flagged in Part 4.
+            </p>
+            <p>
+                On the cycle graph, the discrete Fourier waves of
+                <a href="math-gdl-07-spectral.html">Part 7</a> are eigenvectors of \( L \), with eigenvalues
+                \( 2 - 2\cos(2\pi k/N) \). The cycle is shift-symmetric, so the discrete analogue of Part 7's
+                Proposition 3 applies. (Frequencies \( k \) and \( N - k \) share an eigenvalue, so their
+                cosine and sine mixtures are eigenvectors too.)
+                The <strong>normalised Laplacian</strong> \( I - D^{-1/2} A D^{-1/2} \) divides each edge's weight by
+                the square roots of the two degrees, so that busy nodes do not dominate. For a graph with no
+                isolated nodes, its eigenvalues lie in \( [0, 2] \), and 2 appears exactly when a piece of the
+                graph is bipartite (<a href="#ref-7">Chung 1997</a>). In the notebook it does for the hexagon and the
+                cube, and not for the triangles or the Möbius ladder, which contain odd cycles.
+            </p>
+
+            <h2 id="fourier">Graph Fourier analysis</h2>
+            <p>
+                A graph has no shifts, so it has no waves in the usual sense. It does have a Laplacian, and
+                <a href="math-gdl-07-spectral.html#spectral">Part 7's</a> spectral theorem gives it an
+                orthonormal basis of eigenvectors, \( L = U \Lambda U^\top \). These eigenvectors are the
+                graph's Fourier basis. Small eigenvalues belong to smooth patterns, which change little
+                along edges: for a unit eigenvector \( u \), its energy \( u^\top L u \) is exactly its
+                eigenvalue \( \lambda \). Large eigenvalues belong to patterns that flip sign from node to
+                node (Fig. 2).
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-08-fourier.png" alt="Five panels on a 10 by 10 grid graph. Three Laplacian eigenvectors with eigenvalues 0.10, 1.76 and 7.80, going from a smooth gradient to a checkerboard-like pattern. Then a noisy signal, 49 percent off, and the same signal keeping only the 10 lowest graph frequencies, 15 percent off and smooth." width="2250" height="540" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 2.</strong> Graph Fourier analysis on a \( 10 \times 10 \) grid.
+                    Left: Laplacian eigenvectors from low to high frequency. Right: a smooth signal plus
+                    noise, and the same signal keeping only its 10 lowest graph frequencies.</figcaption>
+            </figure>
+            <p>
+                The <strong>graph Fourier transform</strong> of a signal is \( \hat x = U^\top x \), and
+                filtering means rescaling its coefficients. On the grid of Fig. 2, a noisy signal is 49% off
+                the smooth original; keeping its 10 lowest graph frequencies brings that to 15%. Heat flow on
+                the graph, \( e^{-tL} \), is another low-pass filter.
+            </p>
+            <p>
+                Graph neural networks use it too. The averaging step of a graph convolutional
+                network is \( x \mapsto \tilde D^{-1/2} \tilde A \tilde D^{-1/2} x \), with self-loops added
+                (<a href="#ref-8">Kipf &amp; Welling 2017</a>). It is one explicit heat-flow step, of size 1,
+                on the normalised Laplacian of the graph with self-loops. Repeat it 200 times on a connected
+                graph and, in the notebook, every signal ends up proportional to the square root of the
+                degrees, whatever it started as: Part 4's oversmoothing.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Laplacian eigenvectors also serve as
+                <em>positional encodings</em>: each node gets the coordinates
+                \( (u_2(i), \ldots, u_{k+1}(i)) \), which tell the network where the node sits in the graph.
+                The review calls these encodings isomorphism-invariant. They are not, quite. If \( u \) is an
+                eigenvector, so is \( -u \), and an eigenvalue that repeats, like the first nonzero one on the
+                square grid, leaves any rotation or reflection of the eigenvectors free; the notebook checks
+                both ambiguities.
+                Relabel the nodes and a solver may return flipped or rotated vectors.
+                <a href="#ref-6">Dwivedi et al. (2023)</a> flip signs at random during training so the
+                network learns to ignore them; <a href="#ref-5">Lim et al. (2023)</a> build networks that are
+                invariant to sign flips and basis changes by design.
+            </p>
+
+            <h2 id="message-passing">Message passing</h2>
+            <p>
+                The general layer of <a href="#ref-4">Gilmer et al. (2017)</a>, as the review writes it,
+                updates every node from its own feature and an aggregate of messages from its neighbours:
+                $$ x_i^{(l+1)} = \phi\Big(x_i^{(l)},\; \bigoplus_{j \in \mathcal{N}(i)} \psi\big(x_i^{(l)}, x_j^{(l)}\big)\Big), $$
+                where \( \bigoplus \) is a permutation-invariant aggregator such as a sum. Proposition 1 makes
+                each layer equivariant, and Theorem 1 caps what a stack of them can distinguish.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> The cap matters in chemistry, where decalin and
+                bicyclopentyl are different molecules with different properties, and in any task that
+                depends on cycles. The first step is to reach the ceiling: sum aggregation with injective updates, as in the
+                Graph Isomorphism Network of <a href="#ref-2">Xu et al. (2019)</a>, is exactly as powerful as
+                WL, but no more. There are two standard ways past it. Give the network information WL
+                lacks, such as Laplacian positional encodings or counts of triangles and other small
+                patterns. Or pass messages between pairs or larger groups of nodes instead of single nodes,
+                as in the higher-order networks of <a href="#ref-3">Morris et al. (2019)</a>, at a higher
+                cost.
+            </p>
+
+            <h2 id="series">The series in one table</h2>
+            <p>
+                Eight parts, one review paper. Here is where each part's idea ended up.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Part</th><th>Mathematics</th><th>What it does in geometric deep learning</th></tr></thead>
+                <tbody>
+                    <tr><td><a href="math-gdl-01-sets-maps.html">1</a></td><td>sets, maps, function spaces</td><td>a network is a map; a hypothesis class is a set of maps</td></tr>
+                    <tr><td><a href="math-gdl-02-groups.html">2</a></td><td>groups, actions, equivariance</td><td>build symmetry in: convolution, permutation equivariance</td></tr>
+                    <tr><td><a href="math-gdl-03-spaces.html">3</a></td><td>norms, metrics, inner products</td><td>measure distance and similarity between inputs</td></tr>
+                    <tr><td><a href="math-gdl-04-calculus.html">4</a></td><td>gradients, divergence, the Laplacian</td><td>training by gradient descent; smoothing and its limits</td></tr>
+                    <tr><td><a href="math-gdl-05-topology.html">5</a></td><td>topology, the manifold hypothesis</td><td>the shape a latent space must have</td></tr>
+                    <tr><td><a href="math-gdl-06-manifolds.html">6</a></td><td>manifolds, geodesics, gauges</td><td>networks on curved domains</td></tr>
+                    <tr><td><a href="math-gdl-07-spectral.html">7</a></td><td>Hilbert spaces, the spectral theorem, Fourier</td><td>convolution as multiplication; spectral filters; what filtering cannot undo</td></tr>
+                    <tr><td>8</td><td>graphs, the graph Laplacian, WL</td><td>message passing and its limits</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                Each idea from this post, with its example.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>In one line</th><th>Example in this post</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Shortest-path distance</td><td>a metric on the nodes</td><td>review's example: diameter 6</td><td>graph distances as features</td></tr>
+                    <tr><td>k-nearest-neighbour graph</td><td>not regular, maybe disconnected</td><td>degrees 4 to 8, two pieces</td><td>building graphs from point clouds</td></tr>
+                    <tr><td>Permutation equivariance</td><td>relabelling commutes with layers</td><td>\( F(PAP^\top, PX) = P F(A, X) \)</td><td>every GNN layer</td></tr>
+                    <tr><td>WL test</td><td>colour refinement; one-sided</td><td>hexagon vs two triangles: same colours</td><td>the ceiling on message passing</td></tr>
+                    <tr><td>Graph Laplacian</td><td>\( x^\top L x \) = squared edge differences</td><td>zero eigenvalue once vs twice</td><td>smoothness, clustering, oversmoothing</td></tr>
+                    <tr><td>Graph Fourier</td><td>eigenvectors of \( L \)</td><td>10 lowest frequencies: 49% → 15%</td><td>spectral filters, positional encodings</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying beyond this series:
+            </p>
+            <ul>
+                <li><strong>How much expressive power is enough?</strong> Higher-order networks pass WL's
+                    ceiling at a steep cost. Which tasks need it, and which are fine with plain message
+                    passing?</li>
+                <li><strong>Where does the graph come from?</strong> Here the graphs were given. For point
+                    clouds and latent structure the graph is a modelling choice, and the k-nearest-neighbour
+                    example shows how much it can change.</li>
+                <li><strong>How do the pieces combine?</strong> Real models mix symmetry, geometry and
+                    spectra: an equivariant network on a mesh with spectral positional encodings uses Parts 2,
+                    6, 7 and 8 at once. The architectures themselves are a story for another series.</li>
+            </ul>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Figs. 1 and 2, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-08-graphs.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-08-graphs.ipynb</code></a>
+                (NumPy and Matplotlib; runs in a few seconds). Each demo ends with a short exercise, such as
+                finding a graph feature that separates the cube from the Möbius ladder.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-08-graphs-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser and adds controls for the exercises. The first
+                load can take up to half a minute while Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-08-graphs-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-08-graphs-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Previous: <a href="math-gdl-07-spectral.html">Part 7, The Blur You Cannot Undo</a>.
+                First: <a href="math-gdl-01-sets-maps.html">Part 1</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Graphs a GNN cannot tell apart. <em>Math for GDL</em>, Part 8.
+                https://www.adpham.de/blog/math-gdl-08-graphs.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl08,
+  title   = "Graphs a GNN Cannot Tell Apart",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-08-graphs.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Xu, K., Hu, W., Leskovec, J. &amp; Jegelka, S.
+                    <a href="https://arxiv.org/abs/1810.00826" target="_blank" rel="noopener noreferrer">“How powerful are graph neural networks?”</a>
+                    <em>International Conference on Learning Representations</em> (2019).</li>
+                <li id="ref-3">Morris, C., Ritzert, M., Fey, M., Hamilton, W. L., Lenssen, J. E., Rattan, G.
+                    &amp; Grohe, M.
+                    <a href="https://doi.org/10.1609/aaai.v33i01.33014602" target="_blank" rel="noopener noreferrer">“Weisfeiler and Leman go neural: higher-order graph neural networks.”</a>
+                    <em>Proceedings of the AAAI Conference on Artificial Intelligence</em> 33, 4602–4609 (2019).</li>
+                <li id="ref-4">Gilmer, J., Schoenholz, S. S., Riley, P. F., Vinyals, O. &amp; Dahl, G. E.
+                    <a href="https://proceedings.mlr.press/v70/gilmer17a.html" target="_blank" rel="noopener noreferrer">“Neural message passing for quantum chemistry.”</a>
+                    <em>Proceedings of the 34th International Conference on Machine Learning</em>, PMLR 70,
+                    1263–1272 (2017).</li>
+                <li id="ref-5">Lim, D., Robinson, J., Zhao, L., Smidt, T., Sra, S., Maron, H. &amp; Jegelka, S.
+                    <a href="https://arxiv.org/abs/2202.13013" target="_blank" rel="noopener noreferrer">“Sign and basis invariant networks for spectral graph representation learning.”</a>
+                    <em>International Conference on Learning Representations</em> (2023).</li>
+                <li id="ref-6">Dwivedi, V. P., Joshi, C. K., Luu, A. T., Laurent, T., Bengio, Y. &amp; Bresson, X.
+                    <a href="https://www.jmlr.org/papers/v24/22-0567.html" target="_blank" rel="noopener noreferrer">“Benchmarking graph neural networks.”</a>
+                    <em>Journal of Machine Learning Research</em> 24(43), 1–48 (2023).</li>
+                <li id="ref-7">Chung, F. R. K. <em>Spectral Graph Theory</em>. CBMS Regional Conference Series
+                    in Mathematics 92, American Mathematical Society (1997).</li>
+                <li id="ref-8">Kipf, T. N. &amp; Welling, M.
+                    <a href="https://arxiv.org/abs/1609.02907" target="_blank" rel="noopener noreferrer">“Semi-supervised classification with graph convolutional networks.”</a>
+                    <em>International Conference on Learning Representations</em> (2017).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/data/math-gdl-08-pairs.js"></script>
+    <script src="../assets/js/math-gdl-08-wl-widget.js"></script>
+</body>
+
+</html>

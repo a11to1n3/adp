@@ -8,7 +8,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&amp;display=swap" rel="stylesheet">
     <script>
         document.documentElement.classList.add('js');
         try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
@@ -73,7 +73,11 @@
                     </div>
                 </details></div></div></section><section id="news" class="document-section secondary-section"><div class="container section-inner">
             <div class="section-heading"><h2>News</h2></div>
-            <div class="section-body"><ul class="news-list"><li><time>Jul 2026</time><p>Concluded my position at Julius-Maximilians-Universität Würzburg.</p></li>
+            <div class="section-body"><ul class="news-list"><li><time>Nov 2026</time><p>Finished <em>Math for GDL</em>, an eight-part blog series in which I work through
+                                the mathematics of geometric deep learning and check each claim in code. Start with
+                                the overview, <a href="blog/math-gdl-00-overview.html"><em>"Eight Puzzles That Helped Me
+                                Understand Geometric Deep Learning"</em></a>.</p></li>
+<li><time>Jul 2026</time><p>Concluded my position at Julius-Maximilians-Universität Würzburg.</p></li>
 <li><time>May 2026</time><p>New preprint: <a href="https://arxiv.org/abs/2605.14840" target="_blank" rel="noopener noreferrer"><em>"In-Context
                                         Learning for Data-Driven Censored Inventory Control"</em></a> (with S.
                                 Mukherjee, R. Pibernik, and Y. Xu) is now on arXiv.</p></li>
@@ -150,7 +154,18 @@
         </div></section>
         <section id="blog" class="document-section"><div class="container section-inner">
             <div class="section-heading"><h2>Blog &amp; Tutorials</h2></div>
-            <div class="section-body posts-list"><a class="post" href="blog/amber-three-body.html"><div class="post-visual"><svg viewbox="0 0 720 260" aria-hidden="true" class="simulation-diagram" aria-label="Diagram of AMBER three-body trajectories">
+            <div class="section-body posts-list"><a class="post" href="blog/math-gdl-00-overview.html"><div class="post-copy"><h3>Eight puzzles that helped me understand geometric deep learning</h3><p>The overview of <em>Math for GDL</em>, my eight-part series on the mathematics of geometric deep learning: one surprising number per part, each checked in code.</p><div class="post-meta"><span>Series overview</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<details class="disclosure"><summary><span>All eight parts of <em>Math for GDL</em></span></summary><div class="posts-list">
+<a class="post" href="blog/math-gdl-01-sets-maps.html"><div class="post-copy"><h3>Sets, Maps, and the Hypothesis Class</h3><p>A layer of 1,000 hidden units can be shuffled in 1000! ways without changing what the network computes. Sets and maps explain why.</p><div class="post-meta"><span>Part 1</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-02-groups.html"><div class="post-copy"><h3>Groups, Symmetry, and Equivariance</h3><p>Ask a linear layer to respect shifts, and only convolutions are left: 9 weights instead of about 2.5 billion.</p><div class="post-meta"><span>Part 2</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-03-spaces.html"><div class="post-copy"><h3>Length, Distance, and Angle</h3><p>By pixel distance, a letter F is farther from itself moved three pixels than from an E, a P or a blank image.</p><div class="post-meta"><span>Part 3</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-04-calculus.html"><div class="post-copy"><h3>Slope, Flow, and Smoothness</h3><p>Record one input in centimetres instead of metres, and gradient descent needs 57,001 steps instead of 7.</p><div class="post-meta"><span>Part 4</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-05-topology.html"><div class="post-copy"><h3>Shape Without Distance</h3><p>Any continuous one-number code for the rotations of a letter gives two different rotations the same number. Topology says why.</p><div class="post-meta"><span>Part 5</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-06-manifolds.html"><div class="post-copy"><h3>Flat Maps of Curved Worlds</h3><p>Somewhere on Earth the wind is always calm, and the same fact makes filters on a sphere hard to build.</p><div class="post-meta"><span>Part 6</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-07-spectral.html"><div class="post-copy"><h3>The Blur You Cannot Undo</h3><p>A heat blur loses no information, yet a tiny amount of noise makes its exact inverse useless.</p><div class="post-meta"><span>Part 7</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+<a class="post" href="blog/math-gdl-08-graphs.html"><div class="post-copy"><h3>Graphs a GNN Cannot Tell Apart</h3><p>Without node features, a hexagon and two triangles look the same to a message-passing network. The graph Laplacian tells them apart.</p><div class="post-meta"><span>Part 8</span><time>Nov 2026</time></div><span class="read-label">Read post</span></div></a>
+</div></details>
+<a class="post" href="blog/amber-three-body.html"><div class="post-visual"><svg viewbox="0 0 720 260" aria-hidden="true" class="simulation-diagram" aria-label="Diagram of AMBER three-body trajectories">
                                     <defs>
                                         <radialgradient id="three-body-card-space" cx="50%" cy="50%" r="70%">
                                             <stop offset="0" stop-color="var(--plot-172554)"></stop>

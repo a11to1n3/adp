@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Groups, Symmetry, and Equivariance | Anh-Duy Pham</title>
+    <meta name="description" content="Math for GDL, Part 2: groups, homomorphisms, group actions, invariance and equivariance from Mathematical Foundations of Geometric Deep Learning, ending with why convolutions are the only shift-equivariant linear layers.">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- KaTeX: math rendering. Write display math as $$ ... $$ and inline math as \( ... \). -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, { delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ] });"></script>
+
+    <script>
+        document.documentElement.classList.add('js');
+        try { if (localStorage.theme === 'dark') document.documentElement.classList.add('dark'); } catch {}
+    </script><link rel="stylesheet" href="../assets/css/article.css"><script src="../assets/js/site.js"></script></head>
+
+<body>
+    <canvas id="abm-background" aria-hidden="true"></canvas>
+
+    <a href="#main" class="skip-link">Skip to content</a><header class="masthead">
+        <div class="container">
+            <nav class="masthead-inner" aria-label="Main navigation">
+                <a href="../index.html" class="wordmark" aria-label="Anh-Duy Pham, home">Anh-Duy Pham</a>
+                <div class="nav-tools">
+                    <div class="desktop-nav"><a href="../index.html">Home</a><a href="../index.html#news">News</a><a href="../index.html#publications">Publications</a><a href="../index.html#blog">Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" target="_blank" rel="noopener noreferrer">Scholar</a></div>
+                    <button type="button" id="theme-toggle" class="icon-button" aria-label="Toggle dark mode" aria-pressed="false">
+                        <i data-lucide="moon" class="moon-icon" aria-hidden="true"></i><i data-lucide="sun" class="sun-icon" aria-hidden="true"></i><span class="theme-label">Theme</span>
+                    </button>
+                    <button type="button" id="mobile-menu-toggle" class="icon-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">Menu</button>
+                </div>
+            </nav>
+            <div id="mobile-menu" class="hidden"><div><a href="../index.html" data-mobile-nav>Home</a><a href="../index.html#news" data-mobile-nav>News</a><a href="../index.html#publications" data-mobile-nav>Publications</a><a href="../index.html#blog" data-mobile-nav>Blog</a><a href="https://scholar.google.com/citations?user=CxMeTj4AAAAJ&hl=en" data-mobile-nav target="_blank" rel="noopener noreferrer">Scholar</a></div></div>
+        </div>
+    </header>
+
+    <!--
+    ============================================================================
+    SERIES: Math for GDL, Part 2 of 8. Plan and conventions: see the comment at
+    the top of math-gdl-01-sets-maps.html.
+    Source: Sáez de Ocáriz Borde & Bronstein, "Mathematical Foundations of
+            Geometric Deep Learning", arXiv:2508.02723 (CC BY 4.0), §1.2.
+    Checks and figures: math-gdl-02-groups.ipynb (generated from
+            scripts/run_math_gdl_02_demos.py).
+    ============================================================================
+    -->
+
+    <main id="main" class="article-shell container"><article class="article-content">
+
+        <header class="article-header">
+            <a href="../index.html#blog" class="article-back">
+                 All posts
+            </a>
+            <h1>Groups, Symmetry, and Equivariance</h1>
+            <div class="article-meta">
+                <span>Math for GDL · Part 2</span>
+                <time datetime="2026-11-18">November 18, 2026</time>
+                <span>Reading time: 18 min</span>
+                <span>Prerequisites: Part 1</span>
+            </div>
+            <p class="article-deck">
+                Part 2 of Math for GDL: groups, homomorphisms, group actions, and the invariance and
+                equivariance that geometric deep learning is built on, with every claim checked in NumPy.
+            </p>
+        </header>
+
+        <div class="article-body">
+
+            <p>
+                A dense layer that maps a 224 × 224 image to another image of the same size has
+                \( 50{,}176^2 \approx 2.5 \) billion weights. A convolutional layer doing the same job
+                with a 3 × 3 filter has 9. The gap is not a clever approximation. Most of it follows
+                from a single requirement: if you shift the input, the output should shift the same way.
+                Ask for that, and the only linear layers left are convolutions.
+            </p>
+            <p>
+                This post builds the language behind that argument. <em>Groups</em> describe
+                symmetries. <em>Group actions</em> say how a symmetry moves data around.
+                <em>Invariance</em> and <em>equivariance</em> say how a model should respond. With those
+                in hand, the convolution claim takes a few lines to prove.
+            </p>
+            <p>
+                This is Part 2 of <em>Math for GDL</em>. The series works through a review paper by
+                <a href="#ref-1">Sáez de Ocáriz Borde &amp; Bronstein (2025)</a>, called <em>the
+                review</em> below, one section at a time, and this part follows §1.2.
+                <a href="math-gdl-01-sets-maps.html">Part 1</a> built the language of sets and maps. It
+                found a first symmetry hiding in every network, the \( 1000! \) orderings of a hidden
+                layer that compute the same function. And it ended with the central idea of geometric
+                deep learning: shrink the hypothesis class by keeping only the maps that respect a
+                symmetry of the problem. What it never said is what <em>respecting a symmetry</em>
+                means. This post does. Fig. 1 shows the whole idea on one small example.
+            </p>
+            <figure>
+                <div class="orbit-widget" data-orbit-widget hidden></div>
+                <img src="../assets/images/blog-math-gdl-02-orbit-overview.png" alt="Top row: the letter F rotated by 0, 90, 180 and 270 degrees. Bottom row: the feature map of each after the same layer. Each feature map is the first one rotated by the same angle, and each sums to 30." width="1650" height="930" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 1.</strong> The whole post in one picture. Top: an image and its
+                    three rotations by multiples of 90°, which together form its <em>orbit</em> under the
+                    rotation group \( C_4 \). Bottom: one layer (a 3 × 3 convolution whose kernel looks the
+                    same after a 90° turn, followed by ReLU) applied to each. The feature maps rotate
+                    exactly as the inputs do, which is <em>equivariance</em>. Summing a feature map gives 30
+                    every time, which is <em>invariance</em>. The notebook checks both.
+                    <span data-js-only hidden>Edit the kernel, or pick a preset, and watch which columns
+                    break. Red pixels mark where a feature map is no longer the first one turned.</span>
+                    <span data-static-only>To try other kernels and turns, open the
+                    <a href="math-gdl-02-groups-playground/">interactive playground</a>.</span></figcaption>
+            </figure>
+
+            <details class="toc" open>
+                <summary>Table of contents</summary>
+                <ol>
+                    <li><a href="#notation">Notation</a></li>
+                    <li><a href="#groups">Groups</a></li>
+                    <li><a href="#homomorphisms">Homomorphisms</a></li>
+                    <li><a href="#actions">Group actions and orbits</a></li>
+                    <li><a href="#equivariance">Invariance and equivariance</a></li>
+                    <li><a href="#convolution">Convolutions are the shift-equivariant linear maps</a></li>
+                    <li><a href="#fields">A preview: fields</a></li>
+                    <li><a href="#summary">Quick summary</a></li>
+                    <li><a href="#open-questions">Open questions</a></li>
+                    <li><a href="#code">Code</a></li>
+                    <li><a href="#citation">Citation</a></li>
+                    <li><a href="#references">References</a></li>
+                </ol>
+            </details>
+
+            <h2 id="notation">Notation</h2>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+                <tbody>
+                    <tr><td>\( (G, \circ) \)</td><td>A group: a set \( G \) with an operation \( \circ \)</td></tr>
+                    <tr><td>\( e \)</td><td>The identity element of a group</td></tr>
+                    <tr><td>\( g^{-1} \)</td><td>The inverse of \( g \)</td></tr>
+                    <tr><td>\( C_n \)</td><td>The \( n \) rotations of a regular \( n \)-gon (equivalently, shifts of a ring of \( n \) points)</td></tr>
+                    <tr><td>\( \mathbb{Z}_n \)</td><td>The integers \( \{0, \ldots, n-1\} \) under addition modulo \( n \)</td></tr>
+                    <tr><td>\( S_n \)</td><td>All permutations of \( n \) items</td></tr>
+                    <tr><td>\( H \le G \)</td><td>\( H \) is a subgroup of \( G \)</td></tr>
+                    <tr><td>\( |G| \)</td><td>The order of \( G \): its number of elements</td></tr>
+                    <tr><td>\( G \cong H \)</td><td>\( G \) and \( H \) are isomorphic</td></tr>
+                    <tr><td>\( g \cdot x \)</td><td>The result of \( g \) acting on \( x \)</td></tr>
+                    <tr><td>\( \operatorname{Orb}(x) \)</td><td>The orbit of \( x \): every point \( g \cdot x \) the group can reach</td></tr>
+                    <tr><td>\( P \)</td><td>The cyclic shift on \( \mathbb{R}^n \): \( (Px)_i = x_{i-1 \bmod n} \)</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="groups">Groups</h2>
+            <p class="skip-note">
+                <em>Seen groups before? Skim to <a href="#actions">Group actions and orbits</a>; the
+                review's slips are flagged along the way.</em>
+            </p>
+            <p>
+                A <em>symmetry</em> of an object is a transformation that leaves it looking the same.
+                Rotate a square by 90° and it looks unchanged; rotate it by 45° and it doesn't. The
+                square's four rotations, \( C_4 = \{0^\circ, 90^\circ, 180^\circ, 270^\circ\} \), have
+                three features worth noticing. Combining two of them gives another one (90° then 180° is
+                270°). Doing nothing, the 0° rotation, is one of them. And each one can be undone (90°
+                is undone by 270°). Add associativity, which any chain of transformations has, and you
+                have the definition of a group.
+            </p>
+            <div class="definition" id="def-1">
+                <p><span class="definition-label">Definition 1 (Group).</span> A <strong>group</strong>
+                    \( (G, \circ) \) is a set \( G \) together with an operation
+                    \( \circ : G \times G \to G \) that satisfies three axioms:</p>
+                <ol>
+                    <li><strong>Associativity:</strong> \( (a \circ b) \circ c = a \circ (b \circ c) \) for all
+                        \( a, b, c \in G \).</li>
+                    <li><strong>Identity:</strong> there is an element \( e \in G \) with
+                        \( e \circ a = a \circ e = a \) for all \( a \in G \).</li>
+                    <li><strong>Inverses:</strong> for each \( a \in G \) there is an element
+                        \( a^{-1} \in G \) with \( a \circ a^{-1} = a^{-1} \circ a = e \).</li>
+                </ol>
+            </div>
+            <p>
+                <em>Closure</em>, the rule that combining two elements gives another element of
+                \( G \), is missing from the list. The review points out that it comes for free. The
+                operation is a map \( G \times G \to G \) in the sense of
+                <a href="math-gdl-01-sets-maps.html#def-3">Part 1, Definition 3</a>, so its outputs land
+                in \( G \) by construction. Some groups worth knowing:
+            </p>
+            <ul>
+                <li><strong>\( C_4 \)</strong>, the rotations of a square, combined by adding angles
+                    modulo 360°. The identity is 0°.</li>
+                <li><strong>\( (\mathbb{Z}, +) \)</strong>, the integers under addition. The identity is
+                    0, and the inverse of \( a \) is \( -a \).</li>
+                <li><strong>\( (\mathbb{Q} \setminus \{0\}, \cdot) \)</strong>, the non-zero rational
+                    numbers under multiplication. The identity is 1, and the inverse of \( a \) is
+                    \( 1/a \).</li>
+                <li><strong>\( S_n \)</strong>, all permutations of \( n \) items, combined by doing one
+                    permutation after another. It has \( n! \) elements. The hidden-unit shuffles from
+                    <a href="math-gdl-01-sets-maps.html#parametrization">Part 1</a> are exactly the
+                    elements of \( S_k \), for a layer of width \( k \).</li>
+            </ul>
+            <p>
+                Non-examples help too. The integers under subtraction fail associativity:
+                \( (5 - 3) - 1 = 1 \) but \( 5 - (3 - 1) = 3 \). The positive integers under addition
+                have no identity and no inverses. Two consequences of the axioms come up constantly, so
+                they get their own proposition:
+            </p>
+            <div class="definition definition--result" id="prop-1">
+                <p><span class="definition-label">Proposition 1 (Uniqueness).</span> A group has exactly one
+                    identity element, and each element has exactly one inverse.</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>If \( e \) and \( e' \) are both identities, then \( e = e \circ e' = e' \): the first
+                        step uses that \( e' \) is an identity, the second that \( e \) is. If \( b \) and
+                        \( c \) are both inverses of \( a \), then
+                        $$ \begin{aligned} b &= b \circ e && \text{; identity} \\ &= b \circ (a \circ c) && \text{; } c \text{ is an inverse of } a \\ &= (b \circ a) \circ c && \text{; associativity} \\ &= e \circ c = c && \text{; } b \text{ is an inverse of } a \end{aligned} $$
+                        ∎</p>
+                </details>
+            </div>
+            <p>
+                Proposition 1 is why we can speak of <em>the</em> identity \( e \) and <em>the</em>
+                inverse \( a^{-1} \). A few more terms complete the vocabulary:
+            </p>
+            <div class="definition" id="def-2">
+                <p><span class="definition-label">Definition 2 (Abelian group, subgroup, order).</span> A
+                    group is <strong>abelian</strong> (or commutative) if \( a \circ b = b \circ a \) for
+                    all \( a, b \in G \). A <strong>subgroup</strong> \( H \le G \) is a subset of \( G \)
+                    that is itself a group under the same operation. The <strong>order</strong>
+                    \( |G| \) of a group is its number of elements.</p>
+            </div>
+            <p>
+                \( C_4 \) is abelian and has order 4. The identity and the half-turn,
+                \( C_2 = \{0^\circ, 180^\circ\} \), form a subgroup, \( C_2 \le C_4 \). \( S_3 \) is not abelian: swapping the first two items
+                and then the last two gives a different arrangement from doing the same swaps in the
+                other order.
+            </p>
+            <p>
+                The review slips once here. A margin note calls the rotations of three-dimensional space
+                an abelian group, but they are not. Turn a book 90° about a horizontal axis, then 90°
+                about a vertical one. Now start again and do the two turns in the opposite order. The
+                book ends up facing a different way (the notebook checks this with rotation matrices).
+                Rotations of the plane do commute, which may be what the note meant.
+            </p>
+
+            <h2 id="homomorphisms">Homomorphisms</h2>
+            <p>
+                Groups that look different can have the same structure. \( C_4 \) is made of rotations,
+                while \( \mathbb{Z}_4 = \{0, 1, 2, 3\} \) with addition modulo 4 is arithmetic on a
+                four-hour clock. Yet if you label each rotation by its number of quarter-turns, one
+                becomes the other. Maps that respect the operation make this precise.
+            </p>
+            <div class="definition" id="def-3">
+                <p><span class="definition-label">Definition 3 (Homomorphism, isomorphism).</span> Let
+                    \( (G, \circ) \) and \( (H, \ast) \) be groups. A map \( \varphi : G \to H \) is a
+                    <strong>homomorphism</strong> if
+                    $$ \varphi(a \circ b) = \varphi(a) \ast \varphi(b) \quad \text{for all } a, b \in G. $$
+                    A bijective homomorphism is an <strong>isomorphism</strong>, and two groups are
+                    <strong>isomorphic</strong>, written \( G \cong H \), if an isomorphism between them
+                    exists.</p>
+            </div>
+            <p>
+                The relabelling \( \varphi(90k^\circ) = k \) is an isomorphism \( C_4 \to \mathbb{Z}_4 \).
+                For example, \( \varphi(90^\circ + 180^\circ) = \varphi(270^\circ) = 3 = 1 + 2 \).
+                The review's second example, \( \psi : C_4 \to C_2 \), sends 0° and 180° to 0° and sends
+                90° and 270° to 180°. It is a homomorphism, but not injective. It has a simple meaning:
+                it records whether a rotation swaps the square's two diagonals.
+            </p>
+            <p>
+                The review adds that \( C_4 \) and \( C_2 \) are not isomorphic. That is true, but not
+                because \( \psi \) fails to be injective: some other map might succeed. The real reason
+                is that the groups have different orders. No bijection exists between a set of four
+                elements and a set of two, by the pigeonhole principle from
+                <a href="math-gdl-01-sets-maps.html#map-types">Part 1</a>.
+            </p>
+            <details class="aside">
+                <summary>Aside: what a homomorphism preserves</summary>
+            <div class="definition definition--result" id="prop-2">
+                <p><span class="definition-label">Proposition 2.</span> A homomorphism
+                    \( \varphi : G \to H \) sends the identity to the identity and inverses to inverses:
+                    \( \varphi(e_G) = e_H \) and \( \varphi(a^{-1}) = \varphi(a)^{-1} \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>First, \( \varphi(e_G) = \varphi(e_G \circ e_G) = \varphi(e_G) \ast \varphi(e_G) \).
+                        Combining both sides with \( \varphi(e_G)^{-1} \) gives \( e_H = \varphi(e_G) \). Then
+                        $$ \begin{aligned} \varphi(a) \ast \varphi(a^{-1}) &= \varphi(a \circ a^{-1}) && \text{; homomorphism} \\ &= \varphi(e_G) = e_H && \text{; just shown} \end{aligned} $$
+                        and similarly in the other order, so \( \varphi(a^{-1}) \) is an inverse of
+                        \( \varphi(a) \). By Proposition 1 it is the only one. ∎</p>
+                </details>
+            </div>
+            </details>
+            <p>
+                <strong>Why ML cares.</strong> A homomorphism from a group into invertible matrices is
+                called a <em>representation</em>. Sending each rotation in \( C_4 \) to its 2 × 2 rotation
+                matrix is one: combining two rotations corresponds to multiplying their matrices.
+                Representations are how equivariant networks (defined below) let a symmetry act on their
+                hidden feature vectors, not just on raw inputs (<a href="#ref-2">Bronstein et al. 2021</a>).
+            </p>
+
+            <h2 id="actions">Group actions and orbits</h2>
+            <p>
+                A group on its own is abstract, while data is concrete. A group action connects the two:
+                it says how each group element moves the points of some set.
+            </p>
+            <div class="definition" id="def-4">
+                <p><span class="definition-label">Definition 4 (Group action).</span> A (left)
+                    <strong>action</strong> of a group \( G \) on a set \( X \) is a map
+                    \( G \times X \to X \), written \( (g, x) \mapsto g \cdot x \), that satisfies two
+                    axioms:</p>
+                <ol>
+                    <li><strong>Identity:</strong> \( e \cdot x = x \) for all \( x \in X \).</li>
+                    <li><strong>Compatibility:</strong> \( (g \circ a) \cdot x = g \cdot (a \cdot x) \) for all
+                        \( g, a \in G \) and \( x \in X \).</li>
+                </ol>
+            </div>
+            <p>
+                Compatibility says that acting with \( g \circ a \) is the same as acting with \( a \)
+                first and then with \( g \). Three actions run through this post:
+            </p>
+            <ul>
+                <li>\( C_4 \) acts on the corners A, B, C, D of a square. A 90° turn sends A to B, B to C,
+                    C to D and D to A.</li>
+                <li>\( S_4 \) acts on the four weather stations from Part 1 by relabelling them, which
+                    moves their readings around.</li>
+                <li>\( C_n \) acts on the positions of a ring of \( n \) points by shifting them.</li>
+            </ul>
+            <p>
+                Data is usually not a single point of \( X \) but a <em>function</em> on it. An image
+                assigns a brightness to each pixel, and a weather snapshot assigns a temperature to each
+                station. If \( G \) acts on \( X \), it also acts on functions \( f : X \to \mathbb{R} \):
+            </p>
+            <p>
+                $$ (g \cdot f)(x) = f(g^{-1} \cdot x). $$
+            </p>
+            <p>
+                To find the new value at \( x \), look up the old value at the point that \( g \) moved
+                to \( x \). The inverse is easy to forget, and it matters. Suppose you define instead
+                \( (g \cdot f)(x) = f(g \cdot x) \). Acting with \( a \) and then \( g \) gives
+            </p>
+            <p>
+                $$ \begin{aligned} \big(\textcolor{#3b82f6}{g} \cdot (\textcolor{#e0453a}{a} \cdot f)\big)(x) &= (\textcolor{#e0453a}{a} \cdot f)(\textcolor{#3b82f6}{g} \cdot x) && \text{; definition, for } g \\ &= f\big(\textcolor{#e0453a}{a} \cdot (\textcolor{#3b82f6}{g} \cdot x)\big) && \text{; definition, for } a \\ &= f\big((\textcolor{#e0453a}{a} \circ \textcolor{#3b82f6}{g}) \cdot x\big) && \text{; compatibility on } X \end{aligned} $$
+            </p>
+            <p>
+                which is \( (a \circ g) \cdot f \). We acted with \( a \) first and then \( g \), so
+                compatibility needs \( (g \circ a) \cdot f \); the order is reversed. For an abelian group that makes
+                no difference. For \( S_3 \), compatibility fails for 18 of the 36 pairs \( (g, a) \),
+                exactly the pairs that don't commute.
+            </p>
+            <div class="definition" id="def-5">
+                <p><span class="definition-label">Definition 5 (Orbit).</span> The <strong>orbit</strong>
+                    of a point \( x \in X \) under an action of \( G \) is the set of all points the group
+                    can move it to,
+                    $$ \operatorname{Orb}(x) = \{\, g \cdot x \mid g \in G \,\}. $$</p>
+            </div>
+            <p>
+                The orbit of corner A under \( C_4 \) is all four corners. The orbit of a temperature
+                snapshot under \( S_4 \) has \( 4! = 24 \) points when all four readings differ, and fewer
+                when some are equal. The top row of Fig. 1 is the orbit of an image under \( C_4 \).
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> Data augmentation trains a model on randomly shifted,
+                rotated or flipped copies of each example. In other words, it samples from orbits. This
+                teaches the model to treat an orbit as one thing, but only approximately, and only for
+                the transformations and inputs the training data covers. The rest of this post is about
+                getting the same behaviour exactly, by construction.
+            </p>
+
+            <h2 id="equivariance">Invariance and equivariance</h2>
+            <p>
+                There are two natural ways for a model to respect a symmetry. It can ignore the
+                transformation completely, or it can transform its output in step with its input.
+            </p>
+            <div class="definition" id="def-6">
+                <p><span class="definition-label">Definition 6 (Invariant map).</span> Let \( G \) act on
+                    \( X \). A map \( f : X \to Y \) is <strong>\( G \)-invariant</strong> if
+                    $$ f(g \cdot x) = f(x) \quad \text{for all } g \in G,\ x \in X. $$</p>
+            </div>
+            <div class="definition" id="def-7">
+                <p><span class="definition-label">Definition 7 (Equivariant map).</span> Let \( G \) act on
+                    both \( X \) and \( Y \). A map \( f : X \to Y \) is
+                    <strong>\( G \)-equivariant</strong> if
+                    $$ f(g \cdot x) = g \cdot f(x) \quad \text{for all } g \in G,\ x \in X. $$</p>
+            </div>
+            <p>
+                An invariant map collapses each orbit to a single output. An equivariant map moves along
+                the orbit with its input (Fig. 2). The two dots in Definition 7 can stand for different
+                actions: one on inputs, one on outputs.
+            </p>
+            <figure>
+                <svg viewBox="0 0 720 260" role="img" aria-labelledby="fig2-title" style="color: var(--color-ink); font-family: inherit; font-size: 17px;">
+                    <title id="fig2-title">Two diagrams. Left, equivariant: x maps to f of x; transforming x by g and then applying f gives the same result as applying f and then transforming by g. Right, invariant: x and g dot x both map to the same output f of x.</title>
+                    <defs>
+                        <marker id="fig2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+                        </marker>
+                    </defs>
+                    <text x="200" y="28" text-anchor="middle" fill="currentColor" font-weight="600">equivariant</text>
+                    <text x="555" y="28" text-anchor="middle" fill="currentColor" font-weight="600">invariant</text>
+                    <g fill="currentColor" text-anchor="middle">
+                        <text x="70" y="80">x</text>
+                        <text x="300" y="80">f(x)</text>
+                        <text x="70" y="220">g · x</text>
+                        <text x="300" y="220">f(g · x) = g · f(x)</text>
+                        <text x="450" y="80">x</text>
+                        <text x="450" y="220">g · x</text>
+                        <text x="640" y="155">f(x) = f(g · x)</text>
+                    </g>
+                    <g stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#fig2-arrow)">
+                        <line x1="90" y1="74" x2="268" y2="74"/>
+                        <line x1="105" y1="214" x2="218" y2="214"/>
+                        <line x1="70" y1="92" x2="70" y2="196"/>
+                        <line x1="300" y1="92" x2="300" y2="196"/>
+                        <line x1="466" y1="82" x2="590" y2="134"/>
+                        <line x1="482" y1="210" x2="590" y2="162"/>
+                        <line x1="450" y1="92" x2="450" y2="196"/>
+                    </g>
+                    <g text-anchor="middle" style="fill: var(--color-accent); font-size: 15px; font-style: italic;">
+                        <text x="180" y="64">f</text>
+                        <text x="162" y="204">f</text>
+                        <text x="52" y="149">g ·</text>
+                        <text x="322" y="149">g ·</text>
+                        <text x="532" y="96">f</text>
+                        <text x="532" y="206">f</text>
+                        <text x="432" y="149">g ·</text>
+                    </g>
+                </svg>
+                <figcaption><strong>Fig. 2.</strong> Equivariance and invariance as diagrams. Left: for an
+                    equivariant \( f \), the two paths around the square (transform then apply \( f \), or
+                    apply \( f \) then transform) end at the same place. Right: an invariant \( f \) sends
+                    \( x \) and every transformed copy \( g \cdot x \) to the same output, so the whole orbit
+                    collapses to one point.</figcaption>
+            </figure>
+            <p>
+                The weather stations give a clean example of each. The mean temperature is
+                \( S_4 \)-invariant: relabelling the stations does not change the average. Centering,
+                \( t \mapsto t - \bar{t} \), is \( S_4 \)-equivariant: relabel the stations and the
+                centered readings are relabelled in the same way. For images, a classifier should be
+                invariant to shifts: a cat moved to the left is still a cat. A segmentation model should
+                be equivariant: its mask should move with the cat.
+            </p>
+            <div class="definition definition--result" id="prop-3">
+                <p><span class="definition-label">Proposition 3 (Stacking).</span> If
+                    \( f : X \to Y \) and \( h : Y \to Z \) are \( G \)-equivariant, so is
+                    \( h \circ f \). If \( f \) is \( G \)-equivariant and \( h \) is \( G \)-invariant, then
+                    \( h \circ f \) is \( G \)-invariant. (Here \( \circ \) is composition of maps, as
+                    in Part 1, not a group operation.)</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>For the first claim,
+                        $$ \begin{aligned} h(f(g \cdot x)) &= h(g \cdot f(x)) && \text{; } f \text{ equivariant} \\ &= g \cdot h(f(x)) && \text{; } h \text{ equivariant} \end{aligned} $$
+                        For the second,
+                        $$ \begin{aligned} h(f(g \cdot x)) &= h(g \cdot f(x)) && \text{; } f \text{ equivariant} \\ &= h(f(x)) && \text{; } h \text{ invariant} \end{aligned} $$
+                        ∎</p>
+                </details>
+            </div>
+            <p>
+                Proposition 3 is the blueprint behind most GDL architectures, and the review describes the
+                same strategy. Stack equivariant layers, which keep track of where things are, then finish
+                with an invariant readout such as a sum or a max. Fig. 1 is a one-layer example. Making
+                every layer invariant would be too strict. Once the first layer throws away where things
+                are, no later layer can use that information.
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> E(n)-equivariant graph neural networks
+                (<a href="#ref-5">Satorras et al. 2021</a>) apply this blueprint to molecules. Their layers
+                are equivariant to rotations, reflections and translations of the atom coordinates, and
+                to relabelling the atoms. So a property they predict, such as a molecule's energy,
+                cannot change when the molecule is turned around.
+            </p>
+
+            <h2 id="convolution">Convolutions are the shift-equivariant linear maps</h2>
+            <p>
+                Now for the claim from the opening. Take signals on a ring of \( n \) points, so a signal
+                is a vector \( x \in \mathbb{R}^n \). The group \( C_n \) acts by shifting: the cyclic
+                shift \( P \) moves every entry one step, \( (Px)_i = x_{i-1} \), with indices taken
+                modulo \( n \). Shifting by \( k \) steps is \( P^k \), and \( P^n \) is the identity, so
+                every element of \( C_n \) is a power of \( P \). That means checking a single shift is
+                enough. A linear layer \( W \) is \( C_n \)-equivariant exactly when \( WP = PW \),
+                because then \( WP^k = PWP^{k-1} = \cdots = P^k W \) for every \( k \).
+            </p>
+            <div class="definition definition--result" id="prop-4">
+                <p><span class="definition-label">Proposition 4 (Convolution).</span> A linear map
+                    \( W : \mathbb{R}^n \to \mathbb{R}^n \) is shift-equivariant if and only if it is a
+                    circular convolution: there is a vector \( c \in \mathbb{R}^n \) with
+                    $$ (Wx)_i = \sum_{j=0}^{n-1} c_{\,i-j}\, x_j \quad \text{for all } x \in \mathbb{R}^n, $$
+                    with indices modulo \( n \).</p>
+                <details class="proof">
+                    <summary>Proof</summary>
+                    <p>Let \( e_0, \ldots, e_{n-1} \) be the standard basis, so \( P e_j = e_{j+1} \) and
+                        \( e_j = P^j e_0 \). If \( WP = PW \), then column \( j \) of \( W \) is
+                        \( W e_j = W P^j e_0 = P^j W e_0 \): the first column \( c = W e_0 \), shifted down by
+                        \( j \). So \( W_{ij} = c_{i-j} \), which is the formula above. Conversely, for a
+                        convolution,
+                        $$ \begin{aligned} (WPx)_i &= \sum_j c_{i-j}\, x_{j-1} && \text{; } (Px)_j = x_{j-1} \\ &= \sum_{j'} c_{i-1-j'}\, x_{j'} && \text{; substitute } j' = j - 1 \\ &= (Wx)_{i-1} = (PWx)_i && \text{; definition of } P \end{aligned} $$
+                        ∎</p>
+                </details>
+            </div>
+            <p>
+                In matrix form, each column of a convolution is the column before it shifted down one step,
+                wrapping around at the bottom. For \( n = 4 \) and filter \( c = (c_0, c_1, c_2, c_3) \):
+            </p>
+            <p>
+                $$ W = \begin{pmatrix} c_0 & c_3 & c_2 & c_1 \\ c_1 & c_0 & c_3 & c_2 \\ c_2 & c_1 & c_0 & c_3 \\ c_3 & c_2 & c_1 & c_0 \end{pmatrix}. $$
+            </p>
+            <p>
+                A general linear map on \( \mathbb{R}^n \) has \( n^2 \) entries. A shift-equivariant one is
+                pinned down by \( n \) numbers, the filter \( c \). The notebook confirms this directly: for
+                \( n = 8 \), the matrices that commute with \( P \) form a space of dimension exactly 8.
+                Fig. 3 shows what equivariance looks like in practice.
+            </p>
+            <figure>
+                <img src="../assets/images/blog-math-gdl-02-shift-equivariance.png" alt="Two panels. Left, a convolution: the curves for shift-then-layer and layer-then-shift lie exactly on top of each other. Right, a dense layer: the two curves are different." width="1800" height="660" loading="lazy" decoding="async">
+                <figcaption><strong>Fig. 3.</strong> Shift, then apply a layer, versus apply the layer, then
+                    shift, for a signal on a ring of 32 points shifted by 6 steps. Left: a circular
+                    convolution with 3 weights; the two curves coincide exactly. Right: a dense layer with
+                    1,024 random weights; they don't.</figcaption>
+            </figure>
+            <p>
+                The same argument works for images. Take a 224 × 224 grid that wraps around at the
+                edges, and shift by any number of rows and columns. (The notebook checks the same count
+                on a 6 × 6 grid.) Equivariance cuts a dense layer's 2,517,630,976 weights to 50,176:
+                one full-size filter. A second, separate assumption, <em>locality</em>, cuts that to 9.
+                Locality means each output depends only on a 3 × 3 neighbourhood. All these counts are
+                per pair of input and output channels.
+            </p>
+            <p>
+                Real CNNs bend these rules in two ways. First, they pad image borders with zeros instead
+                of wrapping around. A shift is then not even an exact symmetry of the image: content
+                falls off one edge while zeros come in at the other. So equivariance holds only away
+                from the borders. Second, layers that subsample with stride \( s \), such as strided
+                convolutions and pooling, commute only with shifts by multiples of \( s \).
+            </p>
+            <p>
+                <strong>Why ML cares.</strong> This is <em>weight sharing</em>.
+                <a href="#ref-3">LeCun et al. (1989)</a> used it in a network trained to read handwritten
+                zip codes. Units in a feature map apply the same weights at every position. That greatly
+                reduced the number of free parameters, and it made the features follow the input as it
+                shifts. Group equivariant CNNs
+                (<a href="#ref-4">Cohen &amp; Welling 2016</a>) extend the same sharing from shifts to 90°
+                rotations and reflections, and reported state-of-the-art results on rotated MNIST at the
+                time.
+            </p>
+            <details class="aside">
+                <summary>Aside: the review's group convolution formula</summary>
+                <p>
+                    The review defines a group convolution as
+                    \( (f \star \psi)(x) = \sum_{g \in G} f(g \cdot x)\, \psi(g^{-1}) \) and states that it
+                    is \( G \)-equivariant. For abelian groups it is. With \( G = C_n \) acting on a ring,
+                    it is exactly the circular convolution of Proposition 4. For non-abelian groups, the
+                    formula as written is not equivariant. Transforming the input by \( h \) gives
+                    \( \sum_k f(k \cdot x)\, \psi(k^{-1} h^{-1}) \) (substitute \( k = h^{-1} g \)).
+                    Transforming the output gives \( \sum_k f(k \cdot x)\, \psi(h^{-1} k^{-1}) \)
+                    (substitute \( k = g h^{-1} \)). The two agree for every \( \psi \) only when
+                    \( k^{-1} h^{-1} = h^{-1} k^{-1} \), that is, when the elements commute. The notebook
+                    finds counterexamples in \( S_3 \) under both conventions for how a group acts on
+                    functions. For general groups,
+                    <a href="#ref-4">Cohen &amp; Welling (2016)</a> use a convolution whose output is a
+                    function on the group itself.
+                </p>
+            </details>
+
+            <h2 id="fields">A preview: fields</h2>
+            <p>
+                Part 3 builds vector spaces, and a vector space needs scalars to multiply by. The review
+                closes §1.2 by defining the structure those scalars come from.
+            </p>
+            <div class="definition" id="def-8">
+                <p><span class="definition-label">Definition 8 (Field).</span> A <strong>field</strong>
+                    \( \mathbb{F} \) is a set with two operations, addition \( + \) and multiplication
+                    \( \cdot \), such that:</p>
+                <ol>
+                    <li>\( (\mathbb{F}, +) \) is an abelian group, with identity \( 0 \);</li>
+                    <li>\( (\mathbb{F} \setminus \{0\}, \cdot) \) is an abelian group, with identity
+                        \( 1 \);</li>
+                    <li>multiplication distributes over addition:
+                        \( a \cdot (b + c) = a \cdot b + a \cdot c \) for all
+                        \( a, b, c \in \mathbb{F} \).</li>
+                </ol>
+            </div>
+            <p>
+                The rationals \( \mathbb{Q} \), the reals \( \mathbb{R} \) and the complex numbers
+                \( \mathbb{C} \) are fields. The integers are not, because 2 has no multiplicative inverse
+                among them.
+            </p>
+
+            <h2 id="summary">Quick summary</h2>
+            <p>
+                The ideas of this post, each with its running example.
+            </p>
+            <div class="table-scroll"><table>
+                <thead><tr><th>Idea</th><th>In one line</th><th>Example in this post</th><th>In ML</th></tr></thead>
+                <tbody>
+                    <tr><td>Group</td><td>transformations you can combine and undo</td><td>\( C_4 \), \( S_n \), 3D rotations (not abelian)</td><td>the symmetries of the data</td></tr>
+                    <tr><td>Homomorphism</td><td>a map that respects the operation</td><td>\( C_4 \cong \mathbb{Z}_4 \); \( \psi : C_4 \to C_2 \)</td><td>representations on features</td></tr>
+                    <tr><td>Action</td><td>how each element moves data</td><td>\( (g \cdot f)(x) = f(g^{-1} \cdot x) \); without the inverse, 18 of 36 pairs break</td><td>shifting images, relabelling atoms</td></tr>
+                    <tr><td>Orbit</td><td>everywhere one point can be moved</td><td>24 orderings of four readings</td><td>data augmentation</td></tr>
+                    <tr><td>Invariant</td><td>output ignores the transformation</td><td>mean temperature</td><td>classification, readouts</td></tr>
+                    <tr><td>Equivariant</td><td>output moves with the input</td><td>centering the readings</td><td>segmentation, hidden layers</td></tr>
+                    <tr><td>Convolution</td><td>the only shift-equivariant linear map</td><td>\( n \) numbers instead of \( n^2 \)</td><td>weight sharing in CNNs</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2 id="open-questions">Open questions</h2>
+            <p>
+                Questions I'm carrying into the next parts:
+            </p>
+            <ul>
+                <li><strong>How much does exactness matter?</strong> Real images have borders, and real
+                    CNNs subsample, so their shift equivariance is only approximate. When is approximate
+                    symmetry good enough, and when does the gap cause errors?</li>
+                <li><strong>What about continuous groups?</strong> Rotations by any angle form an infinite
+                    group, so the sum in a group convolution becomes an integral. The review mentions the
+                    <em>Haar measure</em> for this. What does it mean to integrate over a group?</li>
+                <li><strong>Who chooses the group?</strong> Building a symmetry into a model is a
+                    modelling assumption, and Part 1's guarantee needs that symmetry to be present in the
+                    data. How do practitioners decide, and what happens when they get it wrong?</li>
+            </ul>
+            <p>
+                Next, <a href="math-gdl-03-spaces.html">Part 3</a> adds the structures that measure:
+                length, distance and angle. It opens with a puzzle that this post sets up. Under the
+                usual pixel distance, an F moved three pixels to the right is farther from the
+                original F than an E is. The fix uses the orbits from this post.
+            </p>
+
+            <h2 id="code">Code</h2>
+            <p>
+                All checks in this post, and Figs. 1 and 3, are in
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-02-groups.ipynb" target="_blank" rel="noopener noreferrer"><code>math-gdl-02-groups.ipynb</code></a>
+                (NumPy and Matplotlib; runs in seconds). Each demo ends with a short exercise, such as
+                breaking the symmetry of the kernel in Fig. 1 and predicting which assertion fails.
+            </p>
+            <p>
+                To skip the setup, open the
+                <a href="math-gdl-02-groups-playground/"><strong>interactive playground</strong></a>.
+                It runs the same checks in your browser and adds controls for the exercises. You can
+                change a group's operation, drop the inverse from a group action, edit a convolution
+                kernel, or test the review's group convolution on \( S_3 \). The first load can take up to
+                half a minute while Python starts up. Its source is
+                <a href="https://github.com/a11to1n3/adp/blob/main/blog/math-gdl-02-groups-playground.py" target="_blank" rel="noopener noreferrer"><code>math-gdl-02-groups-playground.py</code></a>,
+                a <a href="https://marimo.io" target="_blank" rel="noopener noreferrer">marimo</a> notebook.
+            </p>
+            <p>
+                Corrections are welcome at
+                <a href="mailto:duyanhpham@outlook.com">duyanhpham(at)outlook.com</a>.
+            </p>
+            <p>
+                Previous: <a href="math-gdl-01-sets-maps.html">Part 1, Sets, Maps, and the Hypothesis
+                Class</a>.
+                Next: <a href="math-gdl-03-spaces.html">Part 3, Length, Distance, and Angle</a>.
+                Series overview: <a href="math-gdl-00-overview.html">Eight Puzzles That Helped Me Understand Geometric Deep Learning</a>.
+            </p>
+
+            <h2 id="citation">Citation</h2>
+            <p>Cited as:</p>
+            <blockquote>
+                Pham, Anh-Duy. (Nov 2026). Groups, symmetry, and equivariance. <em>Math for GDL</em>,
+                Part 2. https://www.adpham.de/blog/math-gdl-02-groups.html
+            </blockquote>
+            <p>Or</p>
+            <pre><code>@article{pham2026mathgdl02,
+  title   = "Groups, Symmetry, and Equivariance",
+  author  = "Pham, Anh-Duy",
+  journal = "www.adpham.de",
+  year    = "2026",
+  month   = "Nov",
+  url     = "https://www.adpham.de/blog/math-gdl-02-groups.html"
+}</code></pre>
+
+            <h2 id="references">References</h2>
+            <ol class="references">
+                <li id="ref-1">Sáez de Ocáriz Borde, H. &amp; Bronstein, M. M.
+                    <a href="https://arxiv.org/abs/2508.02723" target="_blank" rel="noopener noreferrer">“Mathematical Foundations of Geometric Deep Learning.”</a>
+                    arXiv:2508.02723 (2025).</li>
+                <li id="ref-2">Bronstein, M. M., Bruna, J., Cohen, T. &amp; Veličković, P.
+                    <a href="https://arxiv.org/abs/2104.13478" target="_blank" rel="noopener noreferrer">“Geometric Deep Learning: Grids, Groups, Graphs, Geodesics, and Gauges.”</a>
+                    arXiv:2104.13478 (2021).</li>
+                <li id="ref-3">LeCun, Y., Boser, B., Denker, J. S., Henderson, D., Howard, R. E., Hubbard, W.
+                    &amp; Jackel, L. D. “Backpropagation applied to handwritten zip code recognition.”
+                    <em>Neural Computation</em> 1(4), 541–551 (1989).</li>
+                <li id="ref-4">Cohen, T. &amp; Welling, M.
+                    <a href="https://arxiv.org/abs/1602.07576" target="_blank" rel="noopener noreferrer">“Group equivariant convolutional networks.”</a>
+                    <em>Proceedings of the 33rd International Conference on Machine Learning</em>, PMLR 48,
+                    2990–2999 (2016).</li>
+                <li id="ref-5">Satorras, V. G., Hoogeboom, E. &amp; Welling, M.
+                    <a href="https://arxiv.org/abs/2102.09844" target="_blank" rel="noopener noreferrer">“E(n) equivariant graph neural networks.”</a>
+                    <em>Proceedings of the 38th International Conference on Machine Learning</em>, PMLR 139,
+                    9323–9332 (2021).</li>
+            </ol>
+            <!-- Changelog: add a dated line per substantive correction, newest first.
+            <p class="article-meta">Updated 2026-11-XX: fixed ...</p>
+            -->
+
+        </div>
+    </article></main>
+
+    <script src="../assets/js/abm-background.js"></script>
+    <script src="../assets/js/math-gdl-02-orbit-widget.js"></script>
+</body>
+
+</html>
