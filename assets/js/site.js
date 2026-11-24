@@ -59,6 +59,24 @@
             else image.addEventListener('error', () => image.remove(), { once: true });
         });
         if (document.fonts) document.fonts.ready.then(() => window.dispatchEvent(new Event('site:theme')));
+
+        // Email stays out of the markup; it is assembled here only on click.
+        const rot13 = (text) => text.replace(/[a-zA-Z]/g, (c) =>
+            String.fromCharCode(c.charCodeAt(0) + (c.toLowerCase() < 'n' ? 13 : -13)));
+        document.querySelectorAll('.email-guard').forEach((guard) => {
+            const reveal = guard.querySelector('.email-reveal');
+            if (!reveal) return;
+            guard.setAttribute('aria-live', 'polite');
+            reveal.addEventListener('click', () => {
+                const user = rot13('qhlnaucunz');
+                const domain = rot13('bhgybbx.pbz');
+                const link = document.createElement('a');
+                link.href = `mailto:${user}@${domain}`;
+                link.textContent = `${user}(at)${domain}`;
+                guard.replaceChildren(link);
+                link.focus();
+            }, { once: true });
+        });
     }
 
     window.hallmarkSlots = (images) => {

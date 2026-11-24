@@ -66,6 +66,7 @@ html:not(.js) #theme-toggle { display: none; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-lg); margin-top: var(--space-md); }
 .contact-link, .social-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-md); }
 .social-links { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
+.email-reveal { background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
 .profile-facts { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted); }
 .profile-facts p { max-width: none; }
 .profile-facts .availability { font-weight: 600; color: var(--color-ink); }
