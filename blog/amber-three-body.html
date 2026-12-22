@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="../assets/images/favicon.svg" type="image/svg+xml" sizes="any">
-    <meta name="description" content="Explore twenty AMBER 0.4.4 runs of the Pythagorean three-body problem across a denser mass and position grid.">
+    <meta name="description" content="Explore twenty AMBER 0.13.0 runs of the Pythagorean three-body problem across a denser mass and position grid.">
     <title>Three bodies. Change one number. Change the ending. | Anh-Duy Pham</title>
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -41,7 +41,7 @@
                 <span>Tutorial</span>
                 <time datetime="2026-07">July 2026</time>
             </div>
-            <p class="article-deck">Explore twenty complete AMBER 0.4.4 runs across a denser parameter grid—each continued until the ending is stable.</p>
+            <p class="article-deck">Explore twenty complete AMBER 0.13.0 runs across a denser parameter grid—each continued until the ending is stable.</p>
         </header>
 
         <div class="article-body">
@@ -192,8 +192,7 @@ class PythagoreanTriple(am.Model):
         self.agents.commit(x=x, y=y, vx=vx, vy=vy)
 
 results = PythagoreanTriple({'steps': 40000, 'rtol': 1e-9,
-                             'mass3': 3.0, 'dx': 0.0001}) \
-    .cpu(mode='vectorized').run()</code></pre>
+                             'mass3': 3.0, 'dx': 0.0001}).run()</code></pre>
             <h3>The stopping test</h3>
             <pre><code># Evaluated on recorded AMBER positions and velocities.
 stable_now = (
@@ -208,12 +207,12 @@ streak = streak + 0.1 if stable_now and same_pair else 0
 if streak &gt;= 10:
     stable_at = time                       # playback endpoint</code></pre>
             <p>
-                The complete <a href="generate_amber_three_body_frames.py">generator</a> runs all twenty grid points against <code>ambr==0.4.4</code>, tests stability from recorded positions and velocities, and retains synchronized playback frames for comparison. Sampling is dense through t=80 and coarser during long excursions. The browser interpolates those immutable coordinates and draws their trails; it contains no force calculation. The payload checksum is written into the generated data itself.
+                The complete <a href="generate_amber_three_body_frames.py">generator</a> runs all twenty grid points against <code>ambr==0.13.0</code>, tests stability from recorded positions and velocities, and retains synchronized playback frames for comparison. Sampling is dense through t=80 and coarser during long excursions. The browser interpolates those immutable coordinates and draws their trails; it contains no force calculation. The payload checksum is written into the generated data itself.
             </p>
 
             <h2>What is—and is not—being claimed</h2>
             <ul>
-                <li>All twenty selectable trajectories were genuinely executed and recorded by AMBER 0.4.4.</li>
+                <li>All twenty selectable trajectories were genuinely executed and recorded by AMBER 0.13.0.</li>
                 <li>The model uses G=1 and a disclosed Plummer softening length of 10⁻⁴; it is not the singular point-mass reference problem.</li>
                 <li>“Stable” requires one bound pair plus a positive-energy outward escaper at least 12 units and eight binary separations away, continuously for ten time units.</li>
                 <li>The browser performs smooth interpolation only; it never advances the dynamical state.</li>

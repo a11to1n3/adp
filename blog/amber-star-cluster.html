@@ -147,13 +147,13 @@ def virial_ratio(x, y, z, vx, vy, vz):
             <h2>How it looks in AMBER</h2>
             <p>
                 With the latest AMBER release
-                (<code>pip install -U "ambr&gt;=0.4.4"</code>), the stars are rows in a table. This post targets
-                <strong>0.4.4</strong>.
+                (<code>pip install -U "ambr&gt;=0.13.0"</code>), the stars are rows in a table. This post targets
+                <strong>0.13.0</strong>.
                 Each step borrows the dense columns, does the leapfrog in NumPy, and commits them together. That is
                 AMBER's tensor lane for interaction-heavy O(N²) kernels.
             </p>
             <pre><code>import ambr as am
-print(am.__version__)   # 0.4.4+
+print(am.__version__)   # 0.13.0+
 # am.print_status()     # optional: GPU? which speed lane?
 
 class AmberStarCluster(am.Model):
@@ -168,7 +168,7 @@ class AmberStarCluster(am.Model):
         self.add_agents(N, x=x, y=y, z=z, vx=vx, vy=vy, vz=vz)
 
     def step_vectorized(self):
-        # 0.4.4 tensor lane: borrow dense arrays for the O(N²) kernel
+        # tensor lane: borrow dense arrays for the O(N²) kernel
         x, _ = self.agents.borrow('x');   y, _ = self.agents.borrow('y')
         z, _ = self.agents.borrow('z');  vx, _ = self.agents.borrow('vx')
         vy, _ = self.agents.borrow('vy'); vz, _ = self.agents.borrow('vz')
@@ -181,14 +181,14 @@ class AmberStarCluster(am.Model):
         # atomic tensor-lane write-back
         self.agents.commit(x=x, y=y, z=z, vx=vx, vy=vy, vz=vz)
 
-# 0.4.4 makes the vectorized CPU lane explicit; show_progress is off by default
+# run() uses step_vectorized() whenever a model defines one
 model = AmberStarCluster({'steps': 300, 'seed': SEED})
-results = model.cpu(mode='vectorized').run()
+results = model.run()
 print(results.model['virial'][-1])  # ~1.14; also results['model']</code></pre>
             <p>
-                Notes on the 0.4.4 API: <code>add_agents(n, **columns)</code> bulk-creates the population (array
-                kwargs length n, scalars broadcast). The explicit <code>step_vectorized()</code> hook pairs with
-                <code>cpu(mode='vectorized')</code>; <code>step()</code> remains a compatibility fallback. For this
+                Notes on the 0.13.0 API: <code>add_agents(n, **columns)</code> bulk-creates the population (array
+                kwargs length n, scalars broadcast). <code>run()</code> uses <code>step_vectorized()</code>
+                whenever a model defines one and falls back to <code>step()</code> otherwise. For this
                 dense O(N²) calculation, <code>borrow()</code> / <code>commit()</code> is AMBER's tensor lane.
                 <code>model_reporters</code> evaluates once per step into a <code>RunResults</code> object — access
                 metrics as <code>results.model</code> or <code>results['model']</code>. Columnar filters use
@@ -384,8 +384,8 @@ class APStarCluster(ap.Model):
                     stars leave</a>. Same kitchen, slower heat.
             </p>
             <p>
-                To race it yourself, install AMBER 0.4.4 with
-                <code>pip install -U "ambr&gt;=0.4.4" mesa agentpy</code>,
+                To race it yourself, install AMBER 0.13.0 with
+                <code>pip install -U "ambr&gt;=0.13.0" mesa agentpy</code>,
                 paste the helpers, and pick a dialect. Questions or AI/ML Engineer openings:
                 <span class="email-guard"><button class="email-reveal" type="button">show email</button><noscript>email hidden from bots — enable JavaScript to reveal it</noscript></span>.
             </p>

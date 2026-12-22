@@ -130,7 +130,7 @@ light = self.agents.where(~self.agents.heavy)</code></pre>
         self.agents.commit(x=x, y=y, z=z, vx=vx, vy=vy, vz=vz)
         # … record half-mass radii for heavy / light via agents.where(…)
 
-results = MultiMassCluster({'steps': 4000, 'seed': 11}).cpu(mode='vectorized').run()</code></pre>
+results = MultiMassCluster({'steps': 4000, 'seed': 11}).run()</code></pre>
             <p>
                 On my machine that full run is about half a minute. Long enough to make tea. Short enough that you
                 will actually re-run it when you change the mass ratio.
@@ -238,10 +238,10 @@ results = MultiMassCluster({'steps': 4000, 'seed': 11}).cpu(mode='vectorized').r
             <h2>If you want to play</h2>
             <p>
                 Install the latest AMBER release with
-                <code>pip install -U "ambr&gt;=0.4.4"</code>, grab the
+                <code>pip install -U "ambr&gt;=0.13.0"</code>, grab the
                 recipes below, run with seed 11, and plot the two half-mass radii. Change the mass ratio. Make almost
-                everyone light. Watch the split arrive later or sooner. The figures on this page came from that same
-                path on AMBER 0.4.4.
+                everyone light. Watch the split arrive later or sooner. The animation on this page was
+                recorded on AMBER 0.4.2, and re-running the model on 0.13.0 gives the same star positions.
             </p>
             <p>
                 Next time I might put the cluster on a galactic orbit and let the tides peel a tail — or smash two

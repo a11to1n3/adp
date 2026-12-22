@@ -1,4 +1,4 @@
-"""Generate the Pythagorean three-body playback with AMBER 0.4.4.
+"""Generate the Pythagorean three-body playback with AMBER 0.13.0.
 
 The three masses begin at rest at the vertices of a 3-4-5 triangle. A tiny
 Plummer softening length regularizes otherwise singular near-collisions. Each
@@ -247,9 +247,7 @@ def find_stability(sampled, masses):
 def run_case(mass3, dx):
     results = PythagoreanTriple({
         "steps": MAX_STEPS, "seed": 0, "rtol": RTOL, "mass3": mass3, "dx": dx
-    }).cpu(
-        mode="vectorized"
-    ).run()
+    }).run()
     sampled = results.agent_vars.filter(pl.col("t") % EXPORT_STRIDE == 0).sort(["t", "id"])
     metrics = results.model.filter(pl.col("t") % EXPORT_STRIDE == 0).sort("t")
 
@@ -299,8 +297,8 @@ def run_case_safely(mass3, dx):
 
 def main():
     version = getattr(am, "__version__", "unknown")
-    if version != "0.4.4":
-        raise RuntimeError(f"Expected AMBER 0.4.4, found {version}")
+    if version != "0.13.0":
+        raise RuntimeError(f"Expected AMBER 0.13.0, found {version}")
 
     combinations = [(mass3, dx) for mass3 in MASS3_VALUES for dx in DX_VALUES]
     try:
